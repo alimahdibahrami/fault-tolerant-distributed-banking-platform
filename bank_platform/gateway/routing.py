@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 from dataclasses import dataclass
 
 import httpx
@@ -59,7 +60,7 @@ class ReplicaRouter:
             return (isinstance(payload, dict) and payload.get("status") == "ready"
                     and payload.get("storage_ready") is True
                     and payload.get("shard") == replica.shard
-                    and payload.get("replica") == replica.name)
+                    and (os.getenv("BANK_SERVICE_DISCOVERY") == "1" or payload.get("replica") == replica.name))
         except (httpx.HTTPError, ValueError, TypeError):
             return False
 
@@ -112,7 +113,7 @@ class ReplicaRouter:
                 if not isinstance(payload, dict) or (
                     payload.get("account") != account
                     or payload.get("shard") != shard.name
-                    or payload.get("replica") != replica.name
+                    or (os.getenv("BANK_SERVICE_DISCOVERY") != "1" and payload.get("replica") != replica.name)
                     or type(payload.get("balance")) is not int
                     or payload["balance"] < 0
                 ):
@@ -155,7 +156,7 @@ class ReplicaRouter:
         except ValueError:
             return 504, {"error": "UNKNOWN_OUTCOME", "message": "Invalid backend response; verify outcome"}
         if not isinstance(data, dict) or (response.status_code == 200 and (
-            data.get("shard") != shard.name or data.get("replica") != replica.name
+            data.get("shard") != shard.name or (os.getenv("BANK_SERVICE_DISCOVERY") != "1" and data.get("replica") != replica.name)
         )):
             return 504, {"error": "UNKNOWN_OUTCOME", "message": "Backend identity mismatch"}
         LOGGER.info("gateway.write shard=%s replica=%s action=%s", shard.name, replica.name, payload.get("action"))
@@ -166,8 +167,8 @@ class ReplicaRouter:
 async def poll_health(router: ReplicaRouter, interval_seconds: float) -> None:
     """Keep the pool current; cancellation is handled by the app lifespan."""
     while True:
+        await asyncio.sleep(interval_seconds)
         try:
             await router.refresh()
         except Exception:
             LOGGER.exception("Unexpected gateway health polling failure")
-        await asyncio.sleep(interval_seconds)

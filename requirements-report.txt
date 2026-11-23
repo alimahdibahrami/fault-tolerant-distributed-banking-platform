@@ -1,0 +1,2 @@
+# Optional: regenerate the report HTML/Markdown (pandoc CLI required) and PDF.
+weasyprint==70.0

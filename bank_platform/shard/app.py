@@ -27,7 +27,7 @@ def create_app(
 ) -> FastAPI:
     shard = shard_id or os.getenv("SHARD_ID")
     replica = replica_id or os.getenv("REPLICA_ID")
-    if shard not in ("A", "B", "C") or replica not in (f"{shard}1", f"{shard}2"):
+    if shard not in ("A", "B", "C") or (not replica or (os.getenv("BANK_SERVICE_DISCOVERY") != "1" and replica not in (f"{shard}1", f"{shard}2"))):
         raise ValueError("Expected A/B/C shard and matching replica")
     if shard == "C" and os.getenv("BANK_ENABLE_SHARD_C", "0") != "1":
         raise ValueError("Shard C must be explicitly enabled in an isolated deployment")
@@ -109,9 +109,10 @@ def create_app(
                 if value is None:
                     return JSONResponse(status_code=404, content={"error": "ACCOUNT_NOT_FOUND"})
             else:
-                value = (storage.mutate(command.action, command.account, command.amount,
+                value = (await run_in_threadpool(storage.idempotent_operation, body, owner_epoch=owner_epoch) if "transaction_id" in body else
+                         await run_in_threadpool(storage.mutate, command.action, command.account, command.amount,
                                         owner_epoch=owner_epoch) if owner_epoch is not None
-                         else storage.mutate(command.action, command.account, command.amount))
+                         else await run_in_threadpool(storage.mutate, command.action, command.account, command.amount))
         except BankingError as exc:
             return JSONResponse(status_code=exc.http_status, content={"error": exc.code})
         except Exception as exc:
@@ -122,7 +123,8 @@ def create_app(
             return JSONResponse(status_code=503, content={"error": "STORAGE_UNAVAILABLE"})
         LOGGER.info("bank.operation action=%s account=%s shard=%s replica=%s", command.action, command.account, shard, replica)
         return {"action": command.action, "account": command.account,
-                "balance": value, "shard": shard, "replica": replica}
+                "balance": value, "shard": shard, "replica": replica,
+                **({"transaction_id": body["transaction_id"]} if "transaction_id" in body else {})}
 
     @app.post("/internal/transfers")
     async def transfer(request: Request):
@@ -139,9 +141,10 @@ def create_app(
             return JSONResponse(status_code=409, content={"error": "WRONG_SHARD"})
         try:
             from_balance, to_balance = (
-                storage.transfer_local(command.source, command.destination, command.amount,
+                await run_in_threadpool(storage.idempotent_operation, body, owner_epoch=owner_epoch) if "transaction_id" in body else
+                await run_in_threadpool(storage.transfer_local, command.source, command.destination, command.amount,
                                        owner_epoch=owner_epoch) if owner_epoch is not None
-                else storage.transfer_local(command.source, command.destination, command.amount))
+                else await run_in_threadpool(storage.transfer_local, command.source, command.destination, command.amount))
         except BankingError as exc:
             return JSONResponse(status_code=exc.http_status, content={"error": exc.code})
         except Exception as exc:
@@ -154,7 +157,8 @@ def create_app(
                     command.source, command.destination, command.amount, shard, replica)
         return {"action": "transfer", "from_account": command.source, "to_account": command.destination,
                 "from_balance": from_balance, "to_balance": to_balance,
-                "shard": shard, "replica": replica}
+                "shard": shard, "replica": replica,
+                **({"transaction_id": body["transaction_id"]} if "transaction_id" in body else {})}
 
     @app.post('/internal/tpc/prepare')
     async def tpc_prepare(request: Request):
@@ -207,6 +211,8 @@ def create_app(
             return JSONResponse(status_code=503, content={'error': 'STATUS_UNAVAILABLE'})
         return {'status': state, 'shard': shard, 'replica': replica}
 
+    from bank_platform.common.observability import instrument
+    instrument(app)
     return app
 
 

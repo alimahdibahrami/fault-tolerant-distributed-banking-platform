@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import fcntl
 import asyncio
 from contextlib import asynccontextmanager, suppress
 from pathlib import Path
@@ -28,6 +29,13 @@ def create_app(*, journal: DecisionJournal | None = None,
 
     @asynccontextmanager
     async def lifespan(app):
+        Path(db.path).parent.mkdir(parents=True, exist_ok=True)
+        lock = open(db.path + '.lock', 'a')
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            lock.close()
+            raise RuntimeError('Another coordinator owns this journal')
         db.initialize()
         async with httpx.AsyncClient(transport=transport, timeout=httpx.Timeout(6.0)) as client:
             engine = CoordinatorEngine(db, load_shard_map(os.getenv('SHARD_MAP_FILE', str(MAP))), client)
@@ -43,6 +51,7 @@ def create_app(*, journal: DecisionJournal | None = None,
                 with suppress(asyncio.CancelledError):
                     await monitor
                 app.state.engine = None
+                lock.close()
 
     app = FastAPI(title='Durable 2PC Coordinator', version='0.6.0', lifespan=lifespan)
     app.state.engine = None
@@ -53,6 +62,17 @@ def create_app(*, journal: DecisionJournal | None = None,
                 'transactions_ready': app.state.engine is not None,
                 'routing_epoch': (app.state.engine.mapping.version
                                   if app.state.engine is not None else None)}
+
+    @app.get('/ready')
+    def ready():
+        try:
+            if app.state.engine is None:
+                raise RuntimeError('Starting')
+            with db._connect() as con:
+                con.execute('SELECT 1 FROM transactions LIMIT 1')
+            return {'status': 'ready', 'journal_ready': True}
+        except Exception:
+            return JSONResponse(status_code=503, content={'status': 'unavailable'})
 
     @app.post('/internal/transactions')
     async def transaction(request: Request):
@@ -82,6 +102,8 @@ def create_app(*, journal: DecisionJournal | None = None,
             return JSONResponse(status_code=404, content={'transaction_id': normalized, 'status': 'UNKNOWN', 'decision': 'UNKNOWN'})
         return app.state.engine.public_state(row)
 
+    from bank_platform.common.observability import instrument
+    instrument(app)
     return app
 
 

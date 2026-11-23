@@ -1,0 +1,1017 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: banking-a3
+  labels:
+    assignment: a3
+    isolated-lab: 'true'
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: bank-config
+  namespace: banking-a3
+data:
+  shard_map.json: "{\n  \"version\": 1,\n  \"shards\": [\n    {\n      \"id\": \"\
+    A\",\n      \"first\": \"A0001\",\n      \"last\": \"A1000\",\n      \"replicas\"\
+    : [\n        \"http://shard-a:8000\"\n      ]\n    },\n    {\n      \"id\": \"\
+    B\",\n      \"first\": \"A1001\",\n      \"last\": \"A2000\",\n      \"replicas\"\
+    : [\n        \"http://shard-b:8000\"\n      ]\n    }\n  ]\n}"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: bank-schema
+  namespace: banking-a3
+data:
+  a.sql: "-- Idempotent initialization for Shard A; never resets existing balances.\n\
+    -- Run by the one-shot shard_a_init service against bank_a.\nBEGIN;\nCREATE TABLE\
+    \ IF NOT EXISTS shard_metadata (\n    singleton INTEGER PRIMARY KEY CHECK (singleton\
+    \ = 1),\n    shard_id CHAR(1) NOT NULL CHECK (shard_id = 'A'),\n    first_account\
+    \ INTEGER NOT NULL CHECK (first_account = 1),\n    last_account INTEGER NOT NULL\
+    \ CHECK (last_account = 1000),\n    schema_version INTEGER NOT NULL CHECK (schema_version\
+    \ = 1)\n);\nINSERT INTO shard_metadata (singleton, shard_id, first_account, last_account,\
+    \ schema_version)\nVALUES (1, 'A', 1, 1000, 1)\nON CONFLICT (singleton) DO NOTHING;\n\
+    \nCREATE TABLE IF NOT EXISTS accounts (\n    account_id VARCHAR(5) PRIMARY KEY,\n\
+    \    balance BIGINT NOT NULL CHECK (balance >= 0),\n    CONSTRAINT account_id_in_shard_a\
+    \ CHECK (\n        account_id ~ '^A[0-9]{4}$' AND substring(account_id from 2)::INTEGER\
+    \ BETWEEN 1 AND 1000\n    )\n);\n-- Phase 5: committed participant receipt belongs\
+    \ to the SAME prepared transaction.\n-- The receipt is invisible until COMMIT\
+    \ PREPARED and guards duplicate application.\nCREATE TABLE IF NOT EXISTS tpc_participant_commits\
+    \ (\n    transaction_id UUID PRIMARY KEY,\n    account_id VARCHAR(5) NOT NULL\
+    \ REFERENCES accounts(account_id),\n    role VARCHAR(6) NOT NULL CHECK (role IN\
+    \ ('debit', 'credit')),\n    amount BIGINT NOT NULL CHECK (amount > 0),\n    committed_at\
+    \ TIMESTAMPTZ NOT NULL DEFAULT now()\n);\n-- Phase 6: durable abort tombstone.\
+    \  A timed-out PREPARE cannot\n-- resurrect a transaction after its ABORT has\
+    \ been acknowledged.\nCREATE TABLE IF NOT EXISTS tpc_participant_aborts (\n  \
+    \  transaction_id UUID PRIMARY KEY,\n    aborted_at TIMESTAMPTZ NOT NULL DEFAULT\
+    \ now()\n);\n-- Seed history prevents a future restart from re-creating accounts\
+    \ moved by live resharding.\nCREATE TABLE IF NOT EXISTS bootstrap_history (\n\
+    \    seed_id TEXT PRIMARY KEY,\n    completed_at TIMESTAMPTZ NOT NULL DEFAULT\
+    \ now()\n);\n-- Deterministic fixture, including the A0500 example in the assignment.\n\
+    WITH first_seed AS (\n    INSERT INTO bootstrap_history (seed_id) VALUES ('initial-accounts-v1')\n\
+    \    ON CONFLICT (seed_id) DO NOTHING\n    RETURNING seed_id\n)\nINSERT INTO accounts\
+    \ (account_id, balance)\nSELECT 'A' || lpad(n::TEXT, 4, '0'), 1000::BIGINT\nFROM\
+    \ generate_series(1, 1000) AS n\nWHERE EXISTS (SELECT 1 FROM first_seed)\nON CONFLICT\
+    \ (account_id) DO NOTHING;\n\nDO $$\nBEGIN\n    IF NOT EXISTS (\n        SELECT\
+    \ 1 FROM shard_metadata\n        WHERE singleton = 1 AND shard_id = 'A' AND first_account\
+    \ = 1\n              AND last_account = 1000 AND schema_version = 1\n    ) THEN\n\
+    \        RAISE EXCEPTION 'Shard A database identity mismatch';\n    END IF;\n\
+    \    IF (SELECT count(*) FROM accounts) <> 1000 THEN\n        RAISE EXCEPTION\
+    \ 'Shard A account fixture not complete';\n    END IF;\n    IF EXISTS (\n    \
+    \    SELECT 1 FROM accounts\n        WHERE account_id !~ '^A[0-9]{4}$'\n     \
+    \      OR substring(account_id from 2)::INTEGER NOT BETWEEN 1 AND 1000\n    )\
+    \ THEN\n        RAISE EXCEPTION 'Shard A has an account owned by another shard';\n\
+    \    END IF;\nEND $$;\nCREATE TABLE IF NOT EXISTS local_operation_receipts (\n\
+    \    transaction_id UUID PRIMARY KEY,\n    payload TEXT NOT NULL,\n    result\
+    \ JSONB,\n    error_code TEXT,\n    error_status INTEGER,\n    created_at TIMESTAMPTZ\
+    \ NOT NULL DEFAULT now()\n);\nCOMMIT;\n"
+  b.sql: "-- Idempotent initialization for Shard B; never resets existing balances.\n\
+    -- Run by the one-shot shard_b_init service against bank_b.\nBEGIN;\nCREATE TABLE\
+    \ IF NOT EXISTS shard_metadata (\n    singleton INTEGER PRIMARY KEY CHECK (singleton\
+    \ = 1),\n    shard_id CHAR(1) NOT NULL CHECK (shard_id = 'B'),\n    first_account\
+    \ INTEGER NOT NULL CHECK (first_account = 1001),\n    last_account INTEGER NOT\
+    \ NULL CHECK (last_account = 2000),\n    schema_version INTEGER NOT NULL CHECK\
+    \ (schema_version = 1)\n);\nINSERT INTO shard_metadata (singleton, shard_id, first_account,\
+    \ last_account, schema_version)\nVALUES (1, 'B', 1001, 2000, 1)\nON CONFLICT (singleton)\
+    \ DO NOTHING;\n\nCREATE TABLE IF NOT EXISTS accounts (\n    account_id VARCHAR(5)\
+    \ PRIMARY KEY,\n    balance BIGINT NOT NULL CHECK (balance >= 0),\n    CONSTRAINT\
+    \ account_id_in_shard_b CHECK (\n        account_id ~ '^A[0-9]{4}$' AND substring(account_id\
+    \ from 2)::INTEGER BETWEEN 1001 AND 2000\n    )\n);\n-- Phase 5: committed participant\
+    \ receipt belongs to the SAME prepared transaction.\n-- The receipt is invisible\
+    \ until COMMIT PREPARED and guards duplicate application.\nCREATE TABLE IF NOT\
+    \ EXISTS tpc_participant_commits (\n    transaction_id UUID PRIMARY KEY,\n   \
+    \ account_id VARCHAR(5) NOT NULL REFERENCES accounts(account_id),\n    role VARCHAR(6)\
+    \ NOT NULL CHECK (role IN ('debit', 'credit')),\n    amount BIGINT NOT NULL CHECK\
+    \ (amount > 0),\n    committed_at TIMESTAMPTZ NOT NULL DEFAULT now()\n);\n-- Phase\
+    \ 6: durable abort tombstone.  A timed-out PREPARE cannot\n-- resurrect a transaction\
+    \ after its ABORT has been acknowledged.\nCREATE TABLE IF NOT EXISTS tpc_participant_aborts\
+    \ (\n    transaction_id UUID PRIMARY KEY,\n    aborted_at TIMESTAMPTZ NOT NULL\
+    \ DEFAULT now()\n);\n-- Seed history prevents a future restart from re-creating\
+    \ accounts moved by live resharding.\nCREATE TABLE IF NOT EXISTS bootstrap_history\
+    \ (\n    seed_id TEXT PRIMARY KEY,\n    completed_at TIMESTAMPTZ NOT NULL DEFAULT\
+    \ now()\n);\n-- A1500 begins with 500 as in the instructor's 2PC example.\nWITH\
+    \ first_seed AS (\n    INSERT INTO bootstrap_history (seed_id) VALUES ('initial-accounts-v1')\n\
+    \    ON CONFLICT (seed_id) DO NOTHING\n    RETURNING seed_id\n)\nINSERT INTO accounts\
+    \ (account_id, balance)\nSELECT 'A' || lpad(n::TEXT, 4, '0'),\n       CASE WHEN\
+    \ n = 1500 THEN 500::BIGINT ELSE 1000::BIGINT END\nFROM generate_series(1001,\
+    \ 2000) AS n\nWHERE EXISTS (SELECT 1 FROM first_seed)\nON CONFLICT (account_id)\
+    \ DO NOTHING;\n\nDO $$\nBEGIN\n    IF NOT EXISTS (\n        SELECT 1 FROM shard_metadata\n\
+    \        WHERE singleton = 1 AND shard_id = 'B' AND first_account = 1001\n   \
+    \           AND last_account = 2000 AND schema_version = 1\n    ) THEN\n     \
+    \   RAISE EXCEPTION 'Shard B database identity mismatch';\n    END IF;\n    IF\
+    \ (SELECT count(*) FROM accounts) <> 1000 THEN\n        RAISE EXCEPTION 'Shard\
+    \ B account fixture not complete';\n    END IF;\n    IF EXISTS (\n        SELECT\
+    \ 1 FROM accounts\n        WHERE account_id !~ '^A[0-9]{4}$'\n           OR substring(account_id\
+    \ from 2)::INTEGER NOT BETWEEN 1001 AND 2000\n    ) THEN\n        RAISE EXCEPTION\
+    \ 'Shard B has an account owned by another shard';\n    END IF;\nEND $$;\nCREATE\
+    \ TABLE IF NOT EXISTS local_operation_receipts (\n    transaction_id UUID PRIMARY\
+    \ KEY,\n    payload TEXT NOT NULL,\n    result JSONB,\n    error_code TEXT,\n\
+    \    error_status INTEGER,\n    created_at TIMESTAMPTZ NOT NULL DEFAULT now()\n\
+    );\nCOMMIT;\n"
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: db-a
+  namespace: banking-a3
+  annotations:
+    alpha.cnpg.io/failoverQuorum: 'true'
+spec:
+  instances: 2
+  imageName: ghcr.io/cloudnative-pg/postgresql:17.6
+  enableSuperuserAccess: false
+  primaryUpdateStrategy: supervised
+  managed:
+    roles:
+    - name: bank
+      inRoles:
+      - pg_read_all_stats
+  affinity:
+    enablePodAntiAffinity: false
+  storage:
+    size: 2Gi
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 1000m
+      memory: 512Mi
+  postgresql:
+    parameters:
+      max_prepared_transactions: '100'
+      synchronous_commit: remote_apply
+      wal_level: replica
+      max_connections: '100'
+    synchronous:
+      method: any
+      number: 1
+      dataDurability: required
+  bootstrap:
+    initdb:
+      database: bank_a
+      owner: bank
+      secret:
+        name: db-a-app
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: db-b
+  namespace: banking-a3
+  annotations:
+    alpha.cnpg.io/failoverQuorum: 'true'
+spec:
+  instances: 2
+  imageName: ghcr.io/cloudnative-pg/postgresql:17.6
+  enableSuperuserAccess: false
+  primaryUpdateStrategy: supervised
+  managed:
+    roles:
+    - name: bank
+      inRoles:
+      - pg_read_all_stats
+  affinity:
+    enablePodAntiAffinity: false
+  storage:
+    size: 2Gi
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 1000m
+      memory: 512Mi
+  postgresql:
+    parameters:
+      max_prepared_transactions: '100'
+      synchronous_commit: remote_apply
+      wal_level: replica
+      max_connections: '100'
+    synchronous:
+      method: any
+      number: 1
+      dataDurability: required
+  bootstrap:
+    initdb:
+      database: bank_b
+      owner: bank
+      secret:
+        name: db-b-app
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: shard-a
+  namespace: banking-a3
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: shard-a
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  template:
+    metadata:
+      labels:
+        app: shard-a
+        assignment: a3
+      annotations:
+        prometheus.io/scrape: 'true'
+        prometheus.io/port: '8000'
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 50
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: app
+        image: banking-a3:w1
+        imagePullPolicy: IfNotPresent
+        command:
+        - python
+        - -m
+        - uvicorn
+        - bank_platform.shard.app:app
+        - --host
+        - 0.0.0.0
+        - --port
+        - '8000'
+        - --timeout-graceful-shutdown
+        - '35'
+        ports:
+        - containerPort: 8000
+          name: http
+        env:
+        - name: BANK_SERVICE_DISCOVERY
+          value: '1'
+        - name: SHARD_MAP_FILE
+          value: /app/config/shard_map.json
+        - name: SHARD_ID
+          value: A
+        - name: BANK_REQUIRE_SYNC_STANDBY
+          value: '1'
+        - name: REPLICA_ID
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.name
+        - name: BANK_DB_HOST
+          value: db-a-rw
+        - name: BANK_DB_NAME
+          value: bank_a
+        - name: BANK_DB_USER
+          value: bank
+        - name: BANK_DB_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: db-a-app
+              key: password
+        resources:
+          requests:
+            cpu: 100m
+            memory: 96Mi
+          limits:
+            cpu: 1000m
+            memory: 256Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+        startupProbe:
+          httpGet:
+            path: /health
+            port: 8000
+          periodSeconds: 3
+          failureThreshold: 40
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8000
+          periodSeconds: 10
+          timeoutSeconds: 3
+          failureThreshold: 6
+        readinessProbe:
+          httpGet:
+            path: /ready
+            port: 8000
+          periodSeconds: 5
+          timeoutSeconds: 4
+          failureThreshold: 2
+        lifecycle:
+          preStop:
+            exec:
+              command:
+              - python
+              - -c
+              - import time; time.sleep(5)
+        volumeMounts:
+        - name: config
+          mountPath: /app/config
+          readOnly: true
+        - name: tmp
+          mountPath: /tmp
+      volumes:
+      - name: config
+        configMap:
+          name: bank-config
+      - name: tmp
+        emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: shard-a
+  namespace: banking-a3
+spec:
+  selector:
+    app: shard-a
+  ports:
+  - port: 8000
+    targetPort: 8000
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: shard-a
+  namespace: banking-a3
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: shard-a
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: shard-a
+  namespace: banking-a3
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: shard-a
+  minReplicas: 2
+  maxReplicas: 6
+  metrics:
+  - type: Resource
+    resource:
+      name: cpu
+      target:
+        type: Utilization
+        averageUtilization: 60
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 60
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: migrate-a
+  namespace: banking-a3
+spec:
+  backoffLimit: 12
+  template:
+    metadata:
+      labels:
+        app: migrate-a
+    spec:
+      restartPolicy: OnFailure
+      automountServiceAccountToken: false
+      containers:
+      - name: migrate
+        image: postgres:17.6-bookworm
+        command:
+        - psql
+        - -X
+        - -v
+        - ON_ERROR_STOP=1
+        - -f
+        - /schema/a.sql
+        env:
+        - name: PGHOST
+          value: db-a-rw
+        - name: PGDATABASE
+          value: bank_a
+        - name: PGUSER
+          value: bank
+        - name: PGSSLMODE
+          value: require
+        - name: PGPASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: db-a-app
+              key: password
+        resources:
+          requests:
+            cpu: 50m
+            memory: 64Mi
+          limits:
+            cpu: 500m
+            memory: 128Mi
+        volumeMounts:
+        - name: schema
+          mountPath: /schema
+          readOnly: true
+      volumes:
+      - name: schema
+        configMap:
+          name: bank-schema
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: shard-b
+  namespace: banking-a3
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: shard-b
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  template:
+    metadata:
+      labels:
+        app: shard-b
+        assignment: a3
+      annotations:
+        prometheus.io/scrape: 'true'
+        prometheus.io/port: '8000'
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 50
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: app
+        image: banking-a3:w1
+        imagePullPolicy: IfNotPresent
+        command:
+        - python
+        - -m
+        - uvicorn
+        - bank_platform.shard.app:app
+        - --host
+        - 0.0.0.0
+        - --port
+        - '8000'
+        - --timeout-graceful-shutdown
+        - '35'
+        ports:
+        - containerPort: 8000
+          name: http
+        env:
+        - name: BANK_SERVICE_DISCOVERY
+          value: '1'
+        - name: SHARD_MAP_FILE
+          value: /app/config/shard_map.json
+        - name: SHARD_ID
+          value: B
+        - name: BANK_REQUIRE_SYNC_STANDBY
+          value: '1'
+        - name: REPLICA_ID
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.name
+        - name: BANK_DB_HOST
+          value: db-b-rw
+        - name: BANK_DB_NAME
+          value: bank_b
+        - name: BANK_DB_USER
+          value: bank
+        - name: BANK_DB_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: db-b-app
+              key: password
+        resources:
+          requests:
+            cpu: 100m
+            memory: 96Mi
+          limits:
+            cpu: 1000m
+            memory: 256Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+        startupProbe:
+          httpGet:
+            path: /health
+            port: 8000
+          periodSeconds: 3
+          failureThreshold: 40
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8000
+          periodSeconds: 10
+          timeoutSeconds: 3
+          failureThreshold: 6
+        readinessProbe:
+          httpGet:
+            path: /ready
+            port: 8000
+          periodSeconds: 5
+          timeoutSeconds: 4
+          failureThreshold: 2
+        lifecycle:
+          preStop:
+            exec:
+              command:
+              - python
+              - -c
+              - import time; time.sleep(5)
+        volumeMounts:
+        - name: config
+          mountPath: /app/config
+          readOnly: true
+        - name: tmp
+          mountPath: /tmp
+      volumes:
+      - name: config
+        configMap:
+          name: bank-config
+      - name: tmp
+        emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: shard-b
+  namespace: banking-a3
+spec:
+  selector:
+    app: shard-b
+  ports:
+  - port: 8000
+    targetPort: 8000
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: shard-b
+  namespace: banking-a3
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: shard-b
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: shard-b
+  namespace: banking-a3
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: shard-b
+  minReplicas: 2
+  maxReplicas: 6
+  metrics:
+  - type: Resource
+    resource:
+      name: cpu
+      target:
+        type: Utilization
+        averageUtilization: 60
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 60
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: migrate-b
+  namespace: banking-a3
+spec:
+  backoffLimit: 12
+  template:
+    metadata:
+      labels:
+        app: migrate-b
+    spec:
+      restartPolicy: OnFailure
+      automountServiceAccountToken: false
+      containers:
+      - name: migrate
+        image: postgres:17.6-bookworm
+        command:
+        - psql
+        - -X
+        - -v
+        - ON_ERROR_STOP=1
+        - -f
+        - /schema/b.sql
+        env:
+        - name: PGHOST
+          value: db-b-rw
+        - name: PGDATABASE
+          value: bank_b
+        - name: PGUSER
+          value: bank
+        - name: PGSSLMODE
+          value: require
+        - name: PGPASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: db-b-app
+              key: password
+        resources:
+          requests:
+            cpu: 50m
+            memory: 64Mi
+          limits:
+            cpu: 500m
+            memory: 128Mi
+        volumeMounts:
+        - name: schema
+          mountPath: /schema
+          readOnly: true
+      volumes:
+      - name: schema
+        configMap:
+          name: bank-schema
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: coordinator-journal
+  namespace: banking-a3
+spec:
+  accessModes:
+  - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: coordinator
+  namespace: banking-a3
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: coordinator
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app: coordinator
+        assignment: a3
+      annotations:
+        prometheus.io/scrape: 'true'
+        prometheus.io/port: '8000'
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 50
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: app
+        image: banking-a3:w1
+        imagePullPolicy: IfNotPresent
+        command:
+        - python
+        - -m
+        - uvicorn
+        - bank_platform.coordinator.app:app
+        - --host
+        - 0.0.0.0
+        - --port
+        - '8000'
+        - --timeout-graceful-shutdown
+        - '35'
+        ports:
+        - containerPort: 8000
+          name: http
+        env:
+        - name: BANK_SERVICE_DISCOVERY
+          value: '1'
+        - name: SHARD_MAP_FILE
+          value: /app/config/shard_map.json
+        - name: COORDINATOR_DB_PATH
+          value: /app/state/coordinator.sqlite3
+        - name: COORDINATOR_RECOVERY_INTERVAL
+          value: '2'
+        resources:
+          requests:
+            cpu: 100m
+            memory: 96Mi
+          limits:
+            cpu: 1000m
+            memory: 256Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+        startupProbe:
+          httpGet:
+            path: /health
+            port: 8000
+          periodSeconds: 3
+          failureThreshold: 40
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8000
+          periodSeconds: 10
+          timeoutSeconds: 3
+          failureThreshold: 6
+        readinessProbe:
+          httpGet:
+            path: /ready
+            port: 8000
+          periodSeconds: 5
+          timeoutSeconds: 4
+          failureThreshold: 2
+        lifecycle:
+          preStop:
+            exec:
+              command:
+              - python
+              - -c
+              - import time; time.sleep(5)
+        volumeMounts:
+        - name: config
+          mountPath: /app/config
+          readOnly: true
+        - name: tmp
+          mountPath: /tmp
+        - name: journal
+          mountPath: /app/state
+      volumes:
+      - name: config
+        configMap:
+          name: bank-config
+      - name: tmp
+        emptyDir: {}
+      - name: journal
+        persistentVolumeClaim:
+          claimName: coordinator-journal
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: coordinator
+  namespace: banking-a3
+spec:
+  selector:
+    app: coordinator
+  ports:
+  - port: 8000
+    targetPort: 8000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gateway
+  namespace: banking-a3
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: gateway
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  template:
+    metadata:
+      labels:
+        app: gateway
+        assignment: a3
+      annotations:
+        prometheus.io/scrape: 'true'
+        prometheus.io/port: '8000'
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 50
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: app
+        image: banking-a3:w1
+        imagePullPolicy: IfNotPresent
+        command:
+        - python
+        - -m
+        - uvicorn
+        - bank_platform.gateway.app:app
+        - --host
+        - 0.0.0.0
+        - --port
+        - '8000'
+        - --timeout-graceful-shutdown
+        - '35'
+        ports:
+        - containerPort: 8000
+          name: http
+        env:
+        - name: BANK_SERVICE_DISCOVERY
+          value: '1'
+        - name: SHARD_MAP_FILE
+          value: /app/config/shard_map.json
+        - name: COORDINATOR_URL
+          value: http://coordinator:8000
+        - name: GATEWAY_HEALTH_INTERVAL
+          value: '2'
+        - name: BANK_REQUIRE_TRANSACTION_ID
+          value: '1'
+        resources:
+          requests:
+            cpu: 100m
+            memory: 96Mi
+          limits:
+            cpu: 1000m
+            memory: 256Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+        startupProbe:
+          httpGet:
+            path: /health
+            port: 8000
+          periodSeconds: 3
+          failureThreshold: 40
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8000
+          periodSeconds: 10
+          timeoutSeconds: 3
+          failureThreshold: 6
+        readinessProbe:
+          httpGet:
+            path: /ready
+            port: 8000
+          periodSeconds: 5
+          timeoutSeconds: 4
+          failureThreshold: 2
+        lifecycle:
+          preStop:
+            exec:
+              command:
+              - python
+              - -c
+              - import time; time.sleep(5)
+        volumeMounts:
+        - name: config
+          mountPath: /app/config
+          readOnly: true
+        - name: tmp
+          mountPath: /tmp
+      volumes:
+      - name: config
+        configMap:
+          name: bank-config
+      - name: tmp
+        emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: gateway
+  namespace: banking-a3
+spec:
+  selector:
+    app: gateway
+  ports:
+  - port: 8000
+    targetPort: 8000
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: gateway
+  namespace: banking-a3
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: gateway
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: gateway
+  namespace: banking-a3
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: gateway
+  minReplicas: 2
+  maxReplicas: 6
+  metrics:
+  - type: Resource
+    resource:
+      name: cpu
+      target:
+        type: Utilization
+        averageUtilization: 60
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 60
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: gateway-external
+  namespace: banking-a3
+spec:
+  type: NodePort
+  selector:
+    app: gateway
+  ports:
+  - port: 8000
+    targetPort: 8000
+    nodePort: 30081
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: shard-a-ingress
+  namespace: banking-a3
+spec:
+  podSelector:
+    matchLabels:
+      app: shard-a
+  policyTypes:
+  - Ingress
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels:
+          app: gateway
+    - podSelector:
+        matchLabels:
+          app: coordinator
+    ports:
+    - protocol: TCP
+      port: 8000
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: shard-b-ingress
+  namespace: banking-a3
+spec:
+  podSelector:
+    matchLabels:
+      app: shard-b
+  policyTypes:
+  - Ingress
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels:
+          app: gateway
+    - podSelector:
+        matchLabels:
+          app: coordinator
+    ports:
+    - protocol: TCP
+      port: 8000

@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+PROFILE=banking-a3
+export KUBECONFIG="${KUBECONFIG:-$HOME/.kube/config}"
+k() { kubectl --context "$PROFILE" "$@"; }
+case "${1:-status}" in
+ start)
+  command -v minikube >/dev/null
+  minikube start -p "$PROFILE" --driver=docker --kubernetes-version=v1.33.1 --cni=calico --cpus=4 --memory=8192 --disk-size=30g
+  minikube -p "$PROFILE" addons enable metrics-server
+  k apply --server-side -f k8s/vendor/cnpg-1.27.4.yaml
+  k -n cnpg-system rollout status deployment/cnpg-controller-manager --timeout=240s
+  ;;
+ build)
+  docker build -t banking-a3:w1 .
+  minikube -p "$PROFILE" image load banking-a3:w1
+  ;;
+ secrets)
+  if k -n banking-a3 get secret db-a-app >/dev/null 2>&1 || k -n banking-a3 get secret db-b-app >/dev/null 2>&1; then
+   echo 'Credentials already exist; refusing implicit rotation. Repair missing Secret explicitly.' >&2; exit 2
+  fi
+  # Secrets only exist on API server and stdin. Never write passwords to disk/log.
+  k create namespace banking-a3 --dry-run=client -o yaml | k apply -f -
+  python3 - <<'PY' | kubectl --context banking-a3 apply -f -
+import base64,json,secrets
+items=[]
+for s in ['a','b']:
+ items.append({'apiVersion':'v1','kind':'Secret','metadata':{'name':'db-'+s+'-app','namespace':'banking-a3'},'type':'kubernetes.io/basic-auth','data':{'username':base64.b64encode(b'bank').decode(),'password':base64.b64encode(secrets.token_urlsafe(32).encode()).decode()}})
+print(json.dumps({'apiVersion':'v1','kind':'List','items':items}))
+PY
+  ;;
+ deploy)
+  # Refuse to rotate existing credentials. Run secrets once, before first deploy.
+  for s in a b; do k -n banking-a3 get secret "db-$s-app" >/dev/null; done
+  k apply -f k8s/banking.yaml
+  for s in a b; do
+   k -n banking-a3 wait --for=condition=Ready "cluster/db-$s" --timeout=600s
+   k -n banking-a3 wait --for=condition=complete "job/migrate-$s" --timeout=300s
+  done
+  for d in shard-a shard-b coordinator gateway; do k -n banking-a3 rollout status "deployment/$d" --timeout=300s; done
+  ;;
+ up) "$0" start; "$0" build; if ! k -n banking-a3 get secret db-a-app >/dev/null 2>&1; then "$0" secrets; fi; "$0" deploy ;;
+ status) k -n banking-a3 get pods,svc,deploy,hpa,pvc,clusters,jobs; k -n banking-a3 get endpointslices ;;
+ access) k -n banking-a3 port-forward --address 127.0.0.1 svc/gateway-external 18081:8000 ;;
+ down) minikube stop -p "$PROFILE" ;; # Retains cluster/PVC; no delete or down -v.
+ *) echo 'usage: cluster.sh up|start|build|secrets|deploy|status|access|down' >&2; exit 2 ;;
+esac

@@ -169,6 +169,9 @@ def create_app(
             raw = await request.json()
         except ValueError:
             return error(400, "INVALID_REQUEST", "Expected JSON request body")
+        if (os.getenv('BANK_REQUIRE_TRANSACTION_ID') == '1' and isinstance(raw, dict)
+                and raw.get('action') != 'balance' and 'transaction_id' not in raw):
+            return error(400, 'TRANSACTION_ID_REQUIRED', 'Reuse a stable UUIDv4 for every retry')
         try:
             if isinstance(raw, dict) and raw.get("action") == "transfer":
                 transfer = validate_transfer(raw)
@@ -240,6 +243,8 @@ def create_app(
                      payload.get("message", payload.get("error", "Operation rejected")))
 
 
+    from bank_platform.common.observability import instrument
+    instrument(app)
     return app
 
 

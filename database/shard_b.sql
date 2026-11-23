@@ -72,4 +72,12 @@ BEGIN
         RAISE EXCEPTION 'Shard B has an account owned by another shard';
     END IF;
 END $$;
+CREATE TABLE IF NOT EXISTS local_operation_receipts (
+    transaction_id UUID PRIMARY KEY,
+    payload TEXT NOT NULL,
+    result JSONB,
+    error_code TEXT,
+    error_status INTEGER,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
 COMMIT;

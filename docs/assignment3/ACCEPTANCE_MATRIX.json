@@ -1,0 +1,254 @@
+[
+  {
+    "requirement": "C01 Deployment / DNS / NodePort / storage",
+    "implemented_path": "k8s/banking.yaml; common/shard_map.py; gateway/routing.py",
+    "test_command": "bash scripts/assignment3/cluster.sh up; python scripts/assignment3/experiments.py",
+    "actual_result": "Implementation prepared; live Kubernetes unavailable",
+    "evidence_path": "evidence/w1/environment.json; evidence/assignment3/summary.json",
+    "status": "BLOCKED_ENV",
+    "limitations": "Local SQL and unit results are separate evidence, not cluster verification"
+  },
+  {
+    "requirement": "C02 real standby / failover / persistent DB",
+    "implemented_path": "k8s/banking.yaml Cluster db-a/db-b",
+    "test_command": "bash scripts/assignment3/cluster.sh up; python scripts/assignment3/experiments.py",
+    "actual_result": "Implementation prepared; live Kubernetes unavailable",
+    "evidence_path": "evidence/w1/environment.json; evidence/assignment3/summary.json",
+    "status": "BLOCKED_ENV",
+    "limitations": "Local SQL and unit results are separate evidence, not cluster verification"
+  },
+  {
+    "requirement": "C03 self-healing / process vs DB readiness",
+    "implemented_path": "bank_platform/*/app.py; k8s/banking.yaml",
+    "test_command": "bash scripts/assignment3/cluster.sh up; python scripts/assignment3/experiments.py",
+    "actual_result": "Implementation prepared; live Kubernetes unavailable",
+    "evidence_path": "evidence/w1/environment.json; evidence/assignment3/summary.json",
+    "status": "BLOCKED_ENV",
+    "limitations": "Local SQL and unit results are separate evidence, not cluster verification"
+  },
+  {
+    "requirement": "C04 automatic scaling",
+    "implemented_path": "k8s/banking.yaml HPA; experiments.py e05",
+    "test_command": "bash scripts/assignment3/cluster.sh up; python scripts/assignment3/experiments.py",
+    "actual_result": "Implementation prepared; live Kubernetes unavailable",
+    "evidence_path": "evidence/w1/environment.json; evidence/assignment3/summary.json",
+    "status": "BLOCKED_ENV",
+    "limitations": "Local SQL and unit results are separate evidence, not cluster verification"
+  },
+  {
+    "requirement": "C05 rolling update / rollback / inflight safety",
+    "implemented_path": "k8s/banking.yaml; experiments.py e06",
+    "test_command": "bash scripts/assignment3/cluster.sh up; python scripts/assignment3/experiments.py",
+    "actual_result": "Implementation prepared; live Kubernetes unavailable",
+    "evidence_path": "evidence/w1/environment.json; evidence/assignment3/summary.json",
+    "status": "BLOCKED_ENV",
+    "limitations": "Local SQL and unit results are separate evidence, not cluster verification"
+  },
+  {
+    "requirement": "C06 ConfigMap / Secret / enforced policy / metrics",
+    "implemented_path": "cluster.sh secrets; security.py; observability.py",
+    "test_command": "bash scripts/assignment3/cluster.sh up; python scripts/assignment3/experiments.py",
+    "actual_result": "Implementation prepared; live Kubernetes unavailable",
+    "evidence_path": "evidence/w1/environment.json; evidence/assignment3/summary.json",
+    "status": "BLOCKED_ENV",
+    "limitations": "Local SQL and unit results are separate evidence, not cluster verification"
+  },
+  {
+    "requirement": "C07 transaction correctness during failures",
+    "implemented_path": "shard/storage.py; shard/twopc.py; coordinator/engine.py",
+    "test_command": "bash scripts/assignment3/cluster.sh up; python scripts/assignment3/experiments.py",
+    "actual_result": "Implementation prepared; live Kubernetes unavailable",
+    "evidence_path": "evidence/w1/environment.json; evidence/assignment3/summary.json",
+    "status": "BLOCKED_ENV",
+    "limitations": "Local SQL and unit results are separate evidence, not cluster verification"
+  },
+  {
+    "requirement": "E01",
+    "implemented_path": "scripts/assignment3/experiments.py",
+    "test_command": "python scripts/assignment3/experiments.py --only E01",
+    "actual_result": "kubectl; minikube",
+    "evidence_path": "evidence/assignment3/E01.json",
+    "status": "BLOCKED_ENV",
+    "limitations": ""
+  },
+  {
+    "requirement": "E02",
+    "implemented_path": "scripts/assignment3/experiments.py",
+    "test_command": "python scripts/assignment3/experiments.py --only E02",
+    "actual_result": "kubectl; minikube",
+    "evidence_path": "evidence/assignment3/E02.json",
+    "status": "BLOCKED_ENV",
+    "limitations": ""
+  },
+  {
+    "requirement": "E03",
+    "implemented_path": "scripts/assignment3/experiments.py",
+    "test_command": "python scripts/assignment3/experiments.py --only E03",
+    "actual_result": "kubectl; minikube",
+    "evidence_path": "evidence/assignment3/E03.json",
+    "status": "BLOCKED_ENV",
+    "limitations": ""
+  },
+  {
+    "requirement": "E04",
+    "implemented_path": "scripts/assignment3/experiments.py",
+    "test_command": "python scripts/assignment3/experiments.py --only E04",
+    "actual_result": "kubectl; minikube",
+    "evidence_path": "evidence/assignment3/E04.json",
+    "status": "BLOCKED_ENV",
+    "limitations": ""
+  },
+  {
+    "requirement": "E05",
+    "implemented_path": "scripts/assignment3/experiments.py",
+    "test_command": "python scripts/assignment3/experiments.py --only E05",
+    "actual_result": "kubectl; minikube",
+    "evidence_path": "evidence/assignment3/E05.json",
+    "status": "BLOCKED_ENV",
+    "limitations": ""
+  },
+  {
+    "requirement": "E06",
+    "implemented_path": "scripts/assignment3/experiments.py",
+    "test_command": "python scripts/assignment3/experiments.py --only E06",
+    "actual_result": "kubectl; minikube",
+    "evidence_path": "evidence/assignment3/E06.json",
+    "status": "BLOCKED_ENV",
+    "limitations": ""
+  },
+  {
+    "requirement": "E07",
+    "implemented_path": "scripts/assignment3/experiments.py",
+    "test_command": "python scripts/assignment3/experiments.py --only E07",
+    "actual_result": "kubectl; minikube",
+    "evidence_path": "evidence/assignment3/E07.json",
+    "status": "BLOCKED_ENV",
+    "limitations": ""
+  },
+  {
+    "requirement": "LOCAL schema_seed_idempotence",
+    "implemented_path": "scripts/assignment3/local_lab.py",
+    "test_command": "PG_BIN=... PG_SHARE=... python scripts/assignment3/local_lab.py",
+    "actual_result": "Assertions and real SQL state verified",
+    "evidence_path": "evidence/w1/local-postgres/results.json",
+    "status": "PASS",
+    "limitations": "PostgreSQL 17.12 locally; Kubernetes operator not exercised"
+  },
+  {
+    "requirement": "LOCAL concurrent_retries_all_local_mutations",
+    "implemented_path": "scripts/assignment3/local_lab.py",
+    "test_command": "PG_BIN=... PG_SHARE=... python scripts/assignment3/local_lab.py",
+    "actual_result": "Assertions and real SQL state verified",
+    "evidence_path": "evidence/w1/local-postgres/results.json",
+    "status": "PASS",
+    "limitations": "PostgreSQL 17.12 locally; Kubernetes operator not exercised"
+  },
+  {
+    "requirement": "LOCAL concurrent_mixed_money_equation",
+    "implemented_path": "scripts/assignment3/local_lab.py",
+    "test_command": "PG_BIN=... PG_SHARE=... python scripts/assignment3/local_lab.py",
+    "actual_result": "Assertions and real SQL state verified",
+    "evidence_path": "evidence/w1/local-postgres/results.json",
+    "status": "PASS",
+    "limitations": "PostgreSQL 17.12 locally; Kubernetes operator not exercised"
+  },
+  {
+    "requirement": "LOCAL real_coordinator_process_crash_three_gates",
+    "implemented_path": "scripts/assignment3/local_lab.py",
+    "test_command": "PG_BIN=... PG_SHARE=... python scripts/assignment3/local_lab.py",
+    "actual_result": "Assertions and real SQL state verified",
+    "evidence_path": "evidence/w1/local-postgres/results.json",
+    "status": "PASS",
+    "limitations": "PostgreSQL 17.12 locally; Kubernetes operator not exercised"
+  },
+  {
+    "requirement": "LOCAL strict_sync_blocks_ack_without_standby",
+    "implemented_path": "scripts/assignment3/local_lab.py",
+    "test_command": "PG_BIN=... PG_SHARE=... python scripts/assignment3/local_lab.py",
+    "actual_result": "Assertions and real SQL state verified",
+    "evidence_path": "evidence/w1/local-postgres/results.json",
+    "status": "PASS",
+    "limitations": "PostgreSQL 17.12 locally; Kubernetes operator not exercised"
+  },
+  {
+    "requirement": "LOCAL gateway_shards_coordinator_real_db_http_contract",
+    "implemented_path": "scripts/assignment3/local_lab.py",
+    "test_command": "PG_BIN=... PG_SHARE=... python scripts/assignment3/local_lab.py",
+    "actual_result": "Assertions and real SQL state verified",
+    "evidence_path": "evidence/w1/local-postgres/results.json",
+    "status": "PASS",
+    "limitations": "PostgreSQL 17.12 locally; Kubernetes operator not exercised"
+  },
+  {
+    "requirement": "LOCAL sync_replication_fenced_promotion_prepared_recovery",
+    "implemented_path": "scripts/assignment3/local_lab.py",
+    "test_command": "PG_BIN=... PG_SHARE=... python scripts/assignment3/local_lab.py",
+    "actual_result": "Assertions and real SQL state verified",
+    "evidence_path": "evidence/w1/local-postgres/results.json",
+    "status": "PASS",
+    "limitations": "PostgreSQL 17.12 locally; Kubernetes operator not exercised"
+  },
+  {
+    "requirement": "Regression A2 + new tests",
+    "implemented_path": "tests/",
+    "test_command": "python -m pytest tests -q",
+    "actual_result": "270 passed; 1 third-party deprecation warning",
+    "evidence_path": "evidence/w1/final-pytest.log",
+    "status": "PASS",
+    "limitations": ""
+  },
+  {
+    "requirement": "CNPG structural schema",
+    "implemented_path": "k8s/vendor/cnpg-1.27.4.yaml",
+    "test_command": "python scripts/assignment3/validate_manifests.py",
+    "actual_result": "2 Cluster resources validated; 25 resources parsed",
+    "evidence_path": "evidence/w1/manifest-validation.json",
+    "status": "PASS",
+    "limitations": "Offline, not admission webhook/runtime validation"
+  },
+  {
+    "requirement": "Docker image build",
+    "implemented_path": "Dockerfile",
+    "test_command": "bash scripts/assignment3/cluster.sh build",
+    "actual_result": "Docker binary/daemon unavailable",
+    "evidence_path": "evidence/w1/environment.json",
+    "status": "BLOCKED_ENV",
+    "limitations": ""
+  },
+  {
+    "requirement": "Docker Hub publication",
+    "implemented_path": "scripts/assignment3/publish.sh",
+    "test_command": "IMAGE_REF=authorized/name:immutable-tag bash scripts/assignment3/publish.sh",
+    "actual_result": "Not published; authorized registry session not provided",
+    "evidence_path": "evidence/w1/environment.json",
+    "status": "BLOCKED_EXTERNAL",
+    "limitations": "No real remote image digest to report"
+  },
+  {
+    "requirement": "GitHub publication",
+    "implemented_path": "local git branch + history bundle",
+    "test_command": "git push <authorized-remote> feat/assignment3-kubernetes",
+    "actual_result": "No connected remote; local commits and bundle provided",
+    "evidence_path": "evidence/w1/git-provenance.txt",
+    "status": "BLOCKED_EXTERNAL",
+    "limitations": ""
+  },
+  {
+    "requirement": "Enforced NetworkPolicy",
+    "implemented_path": "scripts/assignment3/security.py",
+    "test_command": "python scripts/assignment3/security.py",
+    "actual_result": "NOT executed on cluster",
+    "evidence_path": "evidence/w1/environment.json",
+    "status": "BLOCKED_ENV",
+    "limitations": ""
+  },
+  {
+    "requirement": "Demo video",
+    "implemented_path": "docs/assignment3/DEMO_FA.md",
+    "test_command": "Follow timed script",
+    "actual_result": "Script delivered; no video recorded",
+    "evidence_path": "docs/assignment3/DEMO_FA.md",
+    "status": "NOT_RUN",
+    "limitations": ""
+  }
+]

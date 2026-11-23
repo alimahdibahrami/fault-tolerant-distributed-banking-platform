@@ -72,6 +72,7 @@ class PostgresAccountStore:
         return psycopg.connect(
             host=c.host, port=c.port, dbname=c.dbname, user=c.user,
             password=c.password, connect_timeout=3,
+            options="-c statement_timeout=15000 -c lock_timeout=5000",
         )
 
     def _verify_identity(self, cursor) -> None:
@@ -152,6 +153,14 @@ class PostgresAccountStore:
         with self._connect() as connection:
             with connection.cursor() as cursor:
                 self._verify_identity(cursor)
+                cursor.execute("SELECT pg_is_in_recovery(), current_setting('transaction_read_only')")
+                recovery, readonly = cursor.fetchone()
+                if recovery or readonly == 'on':
+                    raise ShardIdentityError('A writable primary is required')
+                if os.getenv('BANK_REQUIRE_SYNC_STANDBY') == '1':
+                    cursor.execute("SELECT count(*) FROM pg_stat_replication WHERE state='streaming' AND sync_state IN ('sync','quorum')")
+                    if cursor.fetchone()[0] < 1:
+                        raise ShardIdentityError('Synchronous standby unavailable; writes would block')
                 cursor.execute("SELECT count(*) FROM accounts")
                 count = cursor.fetchone()[0]
                 if count != self.last - self.first + 1:
@@ -224,3 +233,61 @@ class PostgresAccountStore:
                 cursor.execute("UPDATE accounts SET balance = %s WHERE account_id = %s", (debited, source))
                 cursor.execute("UPDATE accounts SET balance = %s WHERE account_id = %s", (credited, destination))
         return debited, credited
+
+    def idempotent_operation(self, body: dict, *, owner_epoch=None):
+        from bank_platform.shard.twopc import normalize_txid
+        from bank_platform.common.validation import validate_local_operation, validate_transfer
+        import json
+        txid = normalize_txid(body['transaction_id'])
+        transfer = body.get('action') == 'transfer'
+        command = validate_transfer(body) if transfer else validate_local_operation(body)
+        accounts = [command.source, command.destination] if transfer else [command.account]
+        if not all(self.owns(a) for a in accounts):
+            raise ShardIdentityError('Wrong shard')
+        canonical = json.dumps({k: v for k, v in body.items() if k != 'transaction_id'}, sort_keys=True, separators=(',', ':'))
+        failure = None
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                self._verify_identity(cur)
+                self._bind_owner_epoch(cur, owner_epoch)
+                cur.execute("SET LOCAL lock_timeout = '5s'")
+                cur.execute("INSERT INTO local_operation_receipts(transaction_id,payload) VALUES (%s,%s) ON CONFLICT DO NOTHING", (txid, canonical))
+                cur.execute('SELECT payload,result,error_code,error_status FROM local_operation_receipts WHERE transaction_id=%s FOR UPDATE', (txid,))
+                payload, result, code, status = cur.fetchone()
+                if payload != canonical:
+                    raise BankingError('TRANSACTION_ID_CONFLICT', 'ID already used with different payload', 409)
+                if code:
+                    failure = BankingError(code, code, status)
+                elif result is None:
+                    balances = {}
+                    for account in sorted(accounts):
+                        cur.execute('SELECT balance FROM accounts WHERE account_id=%s FOR UPDATE', (account,))
+                        row = cur.fetchone()
+                        if row is None:
+                            failure = BankingError('ACCOUNT_NOT_FOUND', 'Account absent', 404)
+                            break
+                        balances[account] = int(row[0])
+                    if not failure:
+                        amount = command.amount
+                        debit = command.source if transfer else command.account
+                        if (transfer or command.action == 'withdraw') and balances[debit] < amount:
+                            failure = BankingError('INSUFFICIENT_FUNDS', 'Insufficient funds', 409)
+                        credit = command.destination if transfer else command.account
+                        if (transfer or command.action == 'deposit') and balances[credit] > MAX_MONEY - amount:
+                            failure = BankingError('BALANCE_OVERFLOW', 'Balance overflow', 409)
+                    if not failure:
+                        if transfer:
+                            balances[command.source] -= amount
+                            balances[command.destination] += amount
+                            result = [balances[command.source], balances[command.destination]]
+                        else:
+                            balances[command.account] += amount if command.action == 'deposit' else -amount
+                            result = [balances[command.account]]
+                        for account, balance in balances.items():
+                            cur.execute('UPDATE accounts SET balance=%s WHERE account_id=%s', (balance, account))
+                        cur.execute('UPDATE local_operation_receipts SET result=%s::jsonb WHERE transaction_id=%s', (json.dumps(result), txid))
+                    else:
+                        cur.execute('UPDATE local_operation_receipts SET error_code=%s,error_status=%s WHERE transaction_id=%s', (failure.code, failure.http_status, txid))
+        if failure:
+            raise failure
+        return tuple(result) if transfer else result[0]

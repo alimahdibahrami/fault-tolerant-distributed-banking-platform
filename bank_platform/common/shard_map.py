@@ -7,6 +7,7 @@ NOT an online cutover: a durable shard-level epoch fence is required first.
 from __future__ import annotations
 
 import json
+import os
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -61,7 +62,7 @@ def load_shard_map(path: str | Path) -> ShardMap:
         first = account_number(item.get("first"))
         last = account_number(item.get("last"))
         replicas = item.get("replicas")
-        if first > last or not isinstance(replicas, list) or len(replicas) < 2:
+        if first > last or not isinstance(replicas, list) or len(replicas) < (1 if os.getenv("BANK_SERVICE_DISCOVERY") == "1" else 2):
             raise ValueError("Shard range or replica list is invalid")
         if not all(isinstance(r, str) and r.strip() for r in replicas):
             raise ValueError("Replica endpoints must be nonempty strings")

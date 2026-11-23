@@ -38,8 +38,11 @@ def validate_local_operation(raw: object) -> LocalOperation:
     if not isinstance(account, str) or not account.strip():
         raise BankingError("INVALID_REQUEST", "account must be a non-empty string", 400)
     expected = {"action", "account"} if action == "balance" else {"action", "account", "amount"}
-    if set(raw) != expected:
+    if set(raw) - {"transaction_id"} != expected:
         raise BankingError("INVALID_REQUEST", "Missing or unexpected request fields", 400)
+    if "transaction_id" in raw:
+        from bank_platform.shard.twopc import normalize_txid
+        normalize_txid(raw["transaction_id"])
     if action == "balance":
         return LocalOperation(action, account, None)
     amount = raw["amount"]
