@@ -1,254 +1,281 @@
 [
   {
-    "requirement": "C01 Deployment / DNS / NodePort / storage",
-    "implemented_path": "k8s/banking.yaml; common/shard_map.py; gateway/routing.py",
-    "test_command": "bash scripts/assignment3/cluster.sh up; python scripts/assignment3/experiments.py",
-    "actual_result": "Implementation prepared; live Kubernetes unavailable",
-    "evidence_path": "evidence/w1/environment.json; evidence/assignment3/summary.json",
+    "id": "C01",
+    "requirement": "Deployment / DNS / NodePort / Storage",
+    "implemented_path": "k8s/banking.yaml; scripts/assignment3/cluster.sh",
+    "test_command": "bash scripts/assignment3/run_w2.sh",
     "status": "BLOCKED_ENV",
-    "limitations": "Local SQL and unit results are separate evidence, not cluster verification"
+    "evidence_path": "evidence/w2/runtime-after-install.json; evidence/w2/docker-daemon-attempt.json",
+    "limitations": "No running Kubernetes cluster. Local checks do not satisfy this gate."
   },
   {
-    "requirement": "C02 real standby / failover / persistent DB",
-    "implemented_path": "k8s/banking.yaml Cluster db-a/db-b",
-    "test_command": "bash scripts/assignment3/cluster.sh up; python scripts/assignment3/experiments.py",
-    "actual_result": "Implementation prepared; live Kubernetes unavailable",
-    "evidence_path": "evidence/w1/environment.json; evidence/assignment3/summary.json",
+    "id": "C02",
+    "requirement": "Persistent primary / standby / safe failover",
+    "implemented_path": "k8s/banking.yaml; experiments.py e02",
+    "test_command": "bash scripts/assignment3/run_w2.sh",
     "status": "BLOCKED_ENV",
-    "limitations": "Local SQL and unit results are separate evidence, not cluster verification"
+    "evidence_path": "evidence/w2/runtime-after-install.json; evidence/w2/docker-daemon-attempt.json",
+    "limitations": "No running Kubernetes cluster. Local checks do not satisfy this gate."
   },
   {
-    "requirement": "C03 self-healing / process vs DB readiness",
-    "implemented_path": "bank_platform/*/app.py; k8s/banking.yaml",
-    "test_command": "bash scripts/assignment3/cluster.sh up; python scripts/assignment3/experiments.py",
-    "actual_result": "Implementation prepared; live Kubernetes unavailable",
-    "evidence_path": "evidence/w1/environment.json; evidence/assignment3/summary.json",
+    "id": "C03",
+    "requirement": "Self-healing / process and banking readiness",
+    "implemented_path": "bank_platform/*/app.py",
+    "test_command": "bash scripts/assignment3/run_w2.sh",
     "status": "BLOCKED_ENV",
-    "limitations": "Local SQL and unit results are separate evidence, not cluster verification"
+    "evidence_path": "evidence/w2/runtime-after-install.json; evidence/w2/docker-daemon-attempt.json",
+    "limitations": "No running Kubernetes cluster. Local checks do not satisfy this gate."
   },
   {
-    "requirement": "C04 automatic scaling",
-    "implemented_path": "k8s/banking.yaml HPA; experiments.py e05",
-    "test_command": "bash scripts/assignment3/cluster.sh up; python scripts/assignment3/experiments.py",
-    "actual_result": "Implementation prepared; live Kubernetes unavailable",
-    "evidence_path": "evidence/w1/environment.json; evidence/assignment3/summary.json",
+    "id": "C04",
+    "requirement": "Automatic HPA scaling under financial load",
+    "implemented_path": "experiments.py e05; k8s/banking.yaml",
+    "test_command": "bash scripts/assignment3/run_w2.sh",
     "status": "BLOCKED_ENV",
-    "limitations": "Local SQL and unit results are separate evidence, not cluster verification"
+    "evidence_path": "evidence/w2/runtime-after-install.json; evidence/w2/docker-daemon-attempt.json",
+    "limitations": "No running Kubernetes cluster. Local checks do not satisfy this gate."
   },
   {
-    "requirement": "C05 rolling update / rollback / inflight safety",
-    "implemented_path": "k8s/banking.yaml; experiments.py e06",
-    "test_command": "bash scripts/assignment3/cluster.sh up; python scripts/assignment3/experiments.py",
-    "actual_result": "Implementation prepared; live Kubernetes unavailable",
-    "evidence_path": "evidence/w1/environment.json; evidence/assignment3/summary.json",
+    "id": "C05",
+    "requirement": "Rolling update / broken readiness / rollback",
+    "implemented_path": "experiments.py e06",
+    "test_command": "bash scripts/assignment3/run_w2.sh",
     "status": "BLOCKED_ENV",
-    "limitations": "Local SQL and unit results are separate evidence, not cluster verification"
+    "evidence_path": "evidence/w2/runtime-after-install.json; evidence/w2/docker-daemon-attempt.json",
+    "limitations": "No running Kubernetes cluster. Local checks do not satisfy this gate."
   },
   {
-    "requirement": "C06 ConfigMap / Secret / enforced policy / metrics",
-    "implemented_path": "cluster.sh secrets; security.py; observability.py",
-    "test_command": "bash scripts/assignment3/cluster.sh up; python scripts/assignment3/experiments.py",
-    "actual_result": "Implementation prepared; live Kubernetes unavailable",
-    "evidence_path": "evidence/w1/environment.json; evidence/assignment3/summary.json",
+    "id": "C06",
+    "requirement": "Config / Secret / enforced policy / duration and state metrics",
+    "implemented_path": "security.py; common/observability.py",
+    "test_command": "bash scripts/assignment3/run_w2.sh",
     "status": "BLOCKED_ENV",
-    "limitations": "Local SQL and unit results are separate evidence, not cluster verification"
+    "evidence_path": "evidence/w2/runtime-after-install.json; evidence/w2/docker-daemon-attempt.json",
+    "limitations": "No running Kubernetes cluster. Local checks do not satisfy this gate."
   },
   {
-    "requirement": "C07 transaction correctness during failures",
+    "id": "C07",
+    "requirement": "Correct financial effects through failures",
     "implemented_path": "shard/storage.py; shard/twopc.py; coordinator/engine.py",
-    "test_command": "bash scripts/assignment3/cluster.sh up; python scripts/assignment3/experiments.py",
-    "actual_result": "Implementation prepared; live Kubernetes unavailable",
-    "evidence_path": "evidence/w1/environment.json; evidence/assignment3/summary.json",
+    "test_command": "bash scripts/assignment3/run_w2.sh",
     "status": "BLOCKED_ENV",
-    "limitations": "Local SQL and unit results are separate evidence, not cluster verification"
+    "evidence_path": "evidence/w2/runtime-after-install.json; evidence/w2/docker-daemon-attempt.json",
+    "limitations": "No running Kubernetes cluster. Local checks do not satisfy this gate."
   },
   {
-    "requirement": "E01",
+    "id": "E01",
+    "requirement": "E01 Kubernetes mandatory experiment",
     "implemented_path": "scripts/assignment3/experiments.py",
     "test_command": "python scripts/assignment3/experiments.py --only E01",
-    "actual_result": "kubectl; minikube",
-    "evidence_path": "evidence/assignment3/E01.json",
     "status": "BLOCKED_ENV",
-    "limitations": ""
+    "evidence_path": "evidence/w2/kubernetes-final/E01.json",
+    "limitations": "error: context \"banking-a3\" does not exist\n"
   },
   {
-    "requirement": "E02",
+    "id": "E02",
+    "requirement": "E02 Kubernetes mandatory experiment",
     "implemented_path": "scripts/assignment3/experiments.py",
     "test_command": "python scripts/assignment3/experiments.py --only E02",
-    "actual_result": "kubectl; minikube",
-    "evidence_path": "evidence/assignment3/E02.json",
     "status": "BLOCKED_ENV",
-    "limitations": ""
+    "evidence_path": "evidence/w2/kubernetes-final/E02.json",
+    "limitations": "error: context \"banking-a3\" does not exist\n"
   },
   {
-    "requirement": "E03",
+    "id": "E03",
+    "requirement": "E03 Kubernetes mandatory experiment",
     "implemented_path": "scripts/assignment3/experiments.py",
     "test_command": "python scripts/assignment3/experiments.py --only E03",
-    "actual_result": "kubectl; minikube",
-    "evidence_path": "evidence/assignment3/E03.json",
     "status": "BLOCKED_ENV",
-    "limitations": ""
+    "evidence_path": "evidence/w2/kubernetes-final/E03.json",
+    "limitations": "error: context \"banking-a3\" does not exist\n"
   },
   {
-    "requirement": "E04",
+    "id": "E04",
+    "requirement": "E04 Kubernetes mandatory experiment",
     "implemented_path": "scripts/assignment3/experiments.py",
     "test_command": "python scripts/assignment3/experiments.py --only E04",
-    "actual_result": "kubectl; minikube",
-    "evidence_path": "evidence/assignment3/E04.json",
     "status": "BLOCKED_ENV",
-    "limitations": ""
+    "evidence_path": "evidence/w2/kubernetes-final/E04.json",
+    "limitations": "error: context \"banking-a3\" does not exist\n"
   },
   {
-    "requirement": "E05",
+    "id": "E05",
+    "requirement": "E05 Kubernetes mandatory experiment",
     "implemented_path": "scripts/assignment3/experiments.py",
     "test_command": "python scripts/assignment3/experiments.py --only E05",
-    "actual_result": "kubectl; minikube",
-    "evidence_path": "evidence/assignment3/E05.json",
     "status": "BLOCKED_ENV",
-    "limitations": ""
+    "evidence_path": "evidence/w2/kubernetes-final/E05.json",
+    "limitations": "error: context \"banking-a3\" does not exist\n"
   },
   {
-    "requirement": "E06",
+    "id": "E06",
+    "requirement": "E06 Kubernetes mandatory experiment",
     "implemented_path": "scripts/assignment3/experiments.py",
     "test_command": "python scripts/assignment3/experiments.py --only E06",
-    "actual_result": "kubectl; minikube",
-    "evidence_path": "evidence/assignment3/E06.json",
     "status": "BLOCKED_ENV",
-    "limitations": ""
+    "evidence_path": "evidence/w2/kubernetes-final/E06.json",
+    "limitations": "error: context \"banking-a3\" does not exist\n"
   },
   {
-    "requirement": "E07",
+    "id": "E07",
+    "requirement": "E07 Kubernetes mandatory experiment",
     "implemented_path": "scripts/assignment3/experiments.py",
     "test_command": "python scripts/assignment3/experiments.py --only E07",
-    "actual_result": "kubectl; minikube",
-    "evidence_path": "evidence/assignment3/E07.json",
     "status": "BLOCKED_ENV",
-    "limitations": ""
+    "evidence_path": "evidence/w2/kubernetes-final/E07.json",
+    "limitations": "error: context \"banking-a3\" does not exist\n"
   },
   {
-    "requirement": "LOCAL schema_seed_idempotence",
-    "implemented_path": "scripts/assignment3/local_lab.py",
-    "test_command": "PG_BIN=... PG_SHARE=... python scripts/assignment3/local_lab.py",
-    "actual_result": "Assertions and real SQL state verified",
-    "evidence_path": "evidence/w1/local-postgres/results.json",
-    "status": "PASS",
-    "limitations": "PostgreSQL 17.12 locally; Kubernetes operator not exercised"
-  },
-  {
-    "requirement": "LOCAL concurrent_retries_all_local_mutations",
-    "implemented_path": "scripts/assignment3/local_lab.py",
-    "test_command": "PG_BIN=... PG_SHARE=... python scripts/assignment3/local_lab.py",
-    "actual_result": "Assertions and real SQL state verified",
-    "evidence_path": "evidence/w1/local-postgres/results.json",
-    "status": "PASS",
-    "limitations": "PostgreSQL 17.12 locally; Kubernetes operator not exercised"
-  },
-  {
-    "requirement": "LOCAL concurrent_mixed_money_equation",
-    "implemented_path": "scripts/assignment3/local_lab.py",
-    "test_command": "PG_BIN=... PG_SHARE=... python scripts/assignment3/local_lab.py",
-    "actual_result": "Assertions and real SQL state verified",
-    "evidence_path": "evidence/w1/local-postgres/results.json",
-    "status": "PASS",
-    "limitations": "PostgreSQL 17.12 locally; Kubernetes operator not exercised"
-  },
-  {
-    "requirement": "LOCAL real_coordinator_process_crash_three_gates",
-    "implemented_path": "scripts/assignment3/local_lab.py",
-    "test_command": "PG_BIN=... PG_SHARE=... python scripts/assignment3/local_lab.py",
-    "actual_result": "Assertions and real SQL state verified",
-    "evidence_path": "evidence/w1/local-postgres/results.json",
-    "status": "PASS",
-    "limitations": "PostgreSQL 17.12 locally; Kubernetes operator not exercised"
-  },
-  {
-    "requirement": "LOCAL strict_sync_blocks_ack_without_standby",
-    "implemented_path": "scripts/assignment3/local_lab.py",
-    "test_command": "PG_BIN=... PG_SHARE=... python scripts/assignment3/local_lab.py",
-    "actual_result": "Assertions and real SQL state verified",
-    "evidence_path": "evidence/w1/local-postgres/results.json",
-    "status": "PASS",
-    "limitations": "PostgreSQL 17.12 locally; Kubernetes operator not exercised"
-  },
-  {
-    "requirement": "LOCAL gateway_shards_coordinator_real_db_http_contract",
-    "implemented_path": "scripts/assignment3/local_lab.py",
-    "test_command": "PG_BIN=... PG_SHARE=... python scripts/assignment3/local_lab.py",
-    "actual_result": "Assertions and real SQL state verified",
-    "evidence_path": "evidence/w1/local-postgres/results.json",
-    "status": "PASS",
-    "limitations": "PostgreSQL 17.12 locally; Kubernetes operator not exercised"
-  },
-  {
-    "requirement": "LOCAL sync_replication_fenced_promotion_prepared_recovery",
-    "implemented_path": "scripts/assignment3/local_lab.py",
-    "test_command": "PG_BIN=... PG_SHARE=... python scripts/assignment3/local_lab.py",
-    "actual_result": "Assertions and real SQL state verified",
-    "evidence_path": "evidence/w1/local-postgres/results.json",
-    "status": "PASS",
-    "limitations": "PostgreSQL 17.12 locally; Kubernetes operator not exercised"
-  },
-  {
-    "requirement": "Regression A2 + new tests",
-    "implemented_path": "tests/",
-    "test_command": "python -m pytest tests -q",
-    "actual_result": "270 passed; 1 third-party deprecation warning",
-    "evidence_path": "evidence/w1/final-pytest.log",
-    "status": "PASS",
-    "limitations": ""
-  },
-  {
-    "requirement": "CNPG structural schema",
-    "implemented_path": "k8s/vendor/cnpg-1.27.4.yaml",
-    "test_command": "python scripts/assignment3/validate_manifests.py",
-    "actual_result": "2 Cluster resources validated; 25 resources parsed",
-    "evidence_path": "evidence/w1/manifest-validation.json",
-    "status": "PASS",
-    "limitations": "Offline, not admission webhook/runtime validation"
-  },
-  {
-    "requirement": "Docker image build",
-    "implemented_path": "Dockerfile",
-    "test_command": "bash scripts/assignment3/cluster.sh build",
-    "actual_result": "Docker binary/daemon unavailable",
-    "evidence_path": "evidence/w1/environment.json",
-    "status": "BLOCKED_ENV",
-    "limitations": ""
-  },
-  {
-    "requirement": "Docker Hub publication",
-    "implemented_path": "scripts/assignment3/publish.sh",
-    "test_command": "IMAGE_REF=authorized/name:immutable-tag bash scripts/assignment3/publish.sh",
-    "actual_result": "Not published; authorized registry session not provided",
-    "evidence_path": "evidence/w1/environment.json",
-    "status": "BLOCKED_EXTERNAL",
-    "limitations": "No real remote image digest to report"
-  },
-  {
-    "requirement": "GitHub publication",
-    "implemented_path": "local git branch + history bundle",
-    "test_command": "git push <authorized-remote> feat/assignment3-kubernetes",
-    "actual_result": "No connected remote; local commits and bundle provided",
-    "evidence_path": "evidence/w1/git-provenance.txt",
-    "status": "BLOCKED_EXTERNAL",
-    "limitations": ""
-  },
-  {
+    "id": "SEC",
     "requirement": "Enforced NetworkPolicy",
     "implemented_path": "scripts/assignment3/security.py",
     "test_command": "python scripts/assignment3/security.py",
-    "actual_result": "NOT executed on cluster",
-    "evidence_path": "evidence/w1/environment.json",
     "status": "BLOCKED_ENV",
-    "limitations": ""
+    "evidence_path": "evidence/w2/security-verified-blocker.json",
+    "limitations": "error: context \"banking-a3\" does not exist\n"
   },
   {
-    "requirement": "Demo video",
+    "id": "G0",
+    "requirement": "Fresh automated regression",
+    "implemented_path": "tests/",
+    "test_command": "python -m pytest tests -q",
+    "status": "PASS_LOCAL",
+    "evidence_path": "evidence/w2/final-pytest.log",
+    "limitations": "288 passed; not Kubernetes validation"
+  },
+  {
+    "id": "PG:schema_seed_idempotence",
+    "requirement": "schema_seed_idempotence",
+    "implemented_path": "scripts/assignment3/local_lab.py",
+    "test_command": "PG_BIN=... PG_SHARE=... python scripts/assignment3/local_lab.py",
+    "status": "PASS_LOCAL",
+    "evidence_path": "evidence/w2/postgres-release/results.json",
+    "limitations": "Real PostgreSQL 17.12; ASGI/MockTransport dispatch. UUID characterization explicitly does not enforce global uniqueness."
+  },
+  {
+    "id": "PG:concurrent_retries_all_local_mutations",
+    "requirement": "concurrent_retries_all_local_mutations",
+    "implemented_path": "scripts/assignment3/local_lab.py",
+    "test_command": "PG_BIN=... PG_SHARE=... python scripts/assignment3/local_lab.py",
+    "status": "PASS_LOCAL",
+    "evidence_path": "evidence/w2/postgres-release/results.json",
+    "limitations": "Real PostgreSQL 17.12; ASGI/MockTransport dispatch. UUID characterization explicitly does not enforce global uniqueness."
+  },
+  {
+    "id": "PG:concurrent_mixed_money_equation",
+    "requirement": "concurrent_mixed_money_equation",
+    "implemented_path": "scripts/assignment3/local_lab.py",
+    "test_command": "PG_BIN=... PG_SHARE=... python scripts/assignment3/local_lab.py",
+    "status": "PASS_LOCAL",
+    "evidence_path": "evidence/w2/postgres-release/results.json",
+    "limitations": "Real PostgreSQL 17.12; ASGI/MockTransport dispatch. UUID characterization explicitly does not enforce global uniqueness."
+  },
+  {
+    "id": "PG:real_coordinator_process_crash_three_gates",
+    "requirement": "real_coordinator_process_crash_three_gates",
+    "implemented_path": "scripts/assignment3/local_lab.py",
+    "test_command": "PG_BIN=... PG_SHARE=... python scripts/assignment3/local_lab.py",
+    "status": "PASS_LOCAL",
+    "evidence_path": "evidence/w2/postgres-release/results.json",
+    "limitations": "Real PostgreSQL 17.12; ASGI/MockTransport dispatch. UUID characterization explicitly does not enforce global uniqueness."
+  },
+  {
+    "id": "PG:strict_sync_blocks_ack_without_standby",
+    "requirement": "strict_sync_blocks_ack_without_standby",
+    "implemented_path": "scripts/assignment3/local_lab.py",
+    "test_command": "PG_BIN=... PG_SHARE=... python scripts/assignment3/local_lab.py",
+    "status": "PASS_LOCAL",
+    "evidence_path": "evidence/w2/postgres-release/results.json",
+    "limitations": "Real PostgreSQL 17.12; ASGI/MockTransport dispatch. UUID characterization explicitly does not enforce global uniqueness."
+  },
+  {
+    "id": "PG:gateway_shards_coordinator_real_db_http_contract",
+    "requirement": "gateway_shards_coordinator_real_db_http_contract",
+    "implemented_path": "scripts/assignment3/local_lab.py",
+    "test_command": "PG_BIN=... PG_SHARE=... python scripts/assignment3/local_lab.py",
+    "status": "PASS_LOCAL",
+    "evidence_path": "evidence/w2/postgres-release/results.json",
+    "limitations": "Real PostgreSQL 17.12; ASGI/MockTransport dispatch. UUID characterization explicitly does not enforce global uniqueness."
+  },
+  {
+    "id": "PG:uuid_domain_collision_characterization",
+    "requirement": "uuid_domain_collision_characterization",
+    "implemented_path": "scripts/assignment3/local_lab.py",
+    "test_command": "PG_BIN=... PG_SHARE=... python scripts/assignment3/local_lab.py",
+    "status": "PASS_LOCAL",
+    "evidence_path": "evidence/w2/postgres-release/results.json",
+    "limitations": "Real PostgreSQL 17.12; ASGI/MockTransport dispatch. UUID characterization explicitly does not enforce global uniqueness."
+  },
+  {
+    "id": "PG:sync_replication_fenced_promotion_prepared_recovery",
+    "requirement": "sync_replication_fenced_promotion_prepared_recovery",
+    "implemented_path": "scripts/assignment3/local_lab.py",
+    "test_command": "PG_BIN=... PG_SHARE=... python scripts/assignment3/local_lab.py",
+    "status": "PASS_LOCAL",
+    "evidence_path": "evidence/w2/postgres-release/results.json",
+    "limitations": "Real PostgreSQL 17.12; ASGI/MockTransport dispatch. UUID characterization explicitly does not enforce global uniqueness."
+  },
+  {
+    "id": "A1",
+    "requirement": "Reference A1 fresh regression",
+    "implemented_path": "reference A1 source",
+    "test_command": "NO_PROXY=127.0.0.1,localhost python -m pytest -q",
+    "status": "PASS_LOCAL",
+    "evidence_path": "evidence/w2/a1-regression.log",
+    "limitations": "38 passed in W2; dependencies are the A2 environment, not exact A1 locks"
+  },
+  {
+    "id": "CRD",
+    "requirement": "CloudNativePG offline schema",
+    "implemented_path": "k8s/vendor/cnpg-1.27.4.yaml",
+    "test_command": "python scripts/assignment3/validate_manifests.py",
+    "status": "PASS_LOCAL",
+    "evidence_path": "evidence/w2/manifests.json",
+    "limitations": "No admission server; server dry-run blocked"
+  },
+  {
+    "id": "BUILD",
+    "requirement": "Container image build",
+    "implemented_path": "Dockerfile",
+    "test_command": "docker build -t banking-a3:w2 .",
+    "status": "BLOCKED_ENV",
+    "evidence_path": "evidence/w2/runtime-after-install.json",
+    "limitations": "Unix socket creation denied (EPERM)"
+  },
+  {
+    "id": "HUB",
+    "requirement": "Docker Hub publish",
+    "implemented_path": "scripts/assignment3/publish.sh",
+    "test_command": "IMAGE_REF=authorized/repo:immutable VERIFIED_EVIDENCE_DIR=... bash scripts/assignment3/publish.sh",
+    "status": "BLOCKED_EXTERNAL",
+    "evidence_path": "docs/assignment3/W2_FINDINGS_FA.md",
+    "limitations": "No authorized destination/session; requires exact live-verified image ID first"
+  },
+  {
+    "id": "GITHUB",
+    "requirement": "Remote publish",
+    "implemented_path": "Git bundle / fix/assignment3-w2",
+    "test_command": "git push <authorized-remote> fix/assignment3-w2",
+    "status": "BLOCKED_EXTERNAL",
+    "evidence_path": "evidence/w2/git-provenance.txt",
+    "limitations": "Only a local input bundle origin; no push authorization/destination"
+  },
+  {
+    "id": "DOC",
+    "requirement": "Technical report / runbook / demo script",
+    "implemented_path": "docs/assignment3/",
+    "test_command": "Inspect rendered report",
+    "status": "PASS_LOCAL",
+    "evidence_path": "docs/assignment3/TECHNICAL_REPORT_FA.pdf",
+    "limitations": "Documents describe blocked live gates; not final core acceptance"
+  },
+  {
+    "id": "VIDEO",
+    "requirement": "Recorded demo",
     "implemented_path": "docs/assignment3/DEMO_FA.md",
-    "test_command": "Follow timed script",
-    "actual_result": "Script delivered; no video recorded",
-    "evidence_path": "docs/assignment3/DEMO_FA.md",
+    "test_command": "Follow timed script on a live cluster",
     "status": "NOT_RUN",
-    "limitations": ""
+    "evidence_path": "docs/assignment3/DEMO_FA.md",
+    "limitations": "No live cluster or recorded video"
   }
 ]

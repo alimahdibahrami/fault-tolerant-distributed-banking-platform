@@ -27,6 +27,6 @@ add('VIDEO','Recorded demo','docs/assignment3/DEMO_FA.md','Follow timed script o
 D.mkdir(exist_ok=True)
 (D/'ACCEPTANCE_MATRIX.json').write_text(json.dumps(rows,indent=2))
 with (D/'ACCEPTANCE_MATRIX.csv').open('w',newline='') as f:
- w=csv.DictWriter(f,fieldnames=list(rows[0]));w.writeheader();w.writerows(rows)
+ w=csv.DictWriter(f,fieldnames=list(rows[0]),lineterminator='\n');w.writeheader();w.writerows(rows)
 (D/'ACCEPTANCE_MATRIX.md').write_text('# W2 acceptance matrix\n\n| '+' | '.join(rows[0])+' |\n|'+'|'.join(['---']*len(rows[0]))+'|\n'+'\n'.join('| '+' | '.join(str(v).replace('|','/').replace('\n',' ') for v in row.values())+' |' for row in rows)+'\n')
 print(json.dumps({'tests':count,'gates':len(rows),'status':'VERIFICATION_BLOCKED'}))

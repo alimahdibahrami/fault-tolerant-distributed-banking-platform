@@ -1,10 +1,10 @@
-<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><title>گزارش فنی W1</title><style>@font-face{font-family:Report;src:url('assets/NotoNaskhArabic-Regular.ttf')}@page{size:A4;margin:16mm}*{box-sizing:border-box}body{font-family:Report,'Noto Naskh Arabic',serif;font-size:12.1pt;line-height:1.65;color:#193e44;margin:0;direction:rtl}section{break-after:page;position:relative}section:last-child{break-after:auto}h1{font-size:21pt;border-bottom:2px solid #b77751;padding-bottom:8px;margin:0 0 12px}p{margin:9px 0;text-align:justify}table{border-collapse:collapse;width:100%;font-size:10.3pt;margin:10px 0}th,td{border:1px solid #c3d4d6;padding:5px 7px;text-align:right}th{background:#e6f0f1}img{max-width:100%;max-height:85mm;display:block;margin:auto}code{font-size:9pt;direction:ltr;unicode-bidi:isolate}footer{border-top:1px solid #cad9db;padding-top:8px;margin-top:16px;color:#6b7478;font-size:10pt}strong{color:#915c3b}</style><body><section><h1>۱. دامنه و نتیجه واقعی</h1><p>این گزارش تکلیف سوم را بر پایه سورس تکلیف دوم شرح می‌دهد. صورت رسمی
-PDF مرجع الزامات است؛ بونوس Multi-VM و از دست رفتن دائمی VM در دامنه W1
-نیستند. فایل‌های ورودی درجا تغییر نکردند و هش همه آن‌ها تأیید شد.</p>
-<p><strong>وضعیت تحویل: CORE_IMPLEMENTED_VERIFICATION_BLOCKED.</strong>
-سورس و مسیر اجرای الزامات پایه آماده شده‌اند، ولی Core هنوز روی
-Kubernetes تأیید نشده است. وجود Manifest یا موفقیت تست محلی معادل پذیرش
-Core نیست.</p>
+<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><title>گزارش فنی W2</title><style>@font-face{font-family:Report;src:url('assets/NotoNaskhArabic-Regular.ttf')}@page{size:A4;margin:16mm}*{box-sizing:border-box}body{font-family:Report,serif;font-size:12.1pt;line-height:1.65;color:#193e44;margin:0;direction:rtl}section{break-after:page}section:last-child{break-after:auto}h1{font-size:21pt;border-bottom:2px solid #b77751;padding-bottom:8px;margin:0 0 12px}p{margin:9px 0;text-align:justify}table{border-collapse:collapse;width:100%;font-size:10.3pt;margin:10px 0}th,td{border:1px solid #c3d4d6;padding:5px 7px;text-align:right}th{background:#e6f0f1}img{max-width:100%;max-height:80mm;display:block;margin:auto}code{font-size:8.5pt;direction:ltr}footer{border-top:1px solid #cad9db;padding-top:8px;margin-top:16px;color:#6b7478;font-size:10pt}strong{color:#915c3b}</style><body><section><h1>۱. نتیجه واقعی مأموریت W2</h1><p>این گزارش، خروجی W1 را پس از بازاجرای مستقل و اصلاح کد شرح می‌دهد.
+مبنا Commit 1db657c و PDF رسمی تکلیف سوم است. فایل ورودی W1 و ۲۴۲ فایل
+داخل آن بدون مغایرت Hash تأیید شدند. بونوس‌های B1/B2 در دامنه نیستند.</p>
+<p><strong>وضعیت نهایی: VERIFICATION_BLOCKED.</strong> پروژه هنوز
+CORE_VERIFIED نیست؛ هیچ گیت Kubernetes با تست محلی جایگزین نشده است. همه
+فعالیت‌های قابل انجام در محیط حاضر تکمیل و بسته اجرای مستقل مقصد آماده
+شده است.</p>
 <table>
 <colgroup>
 <col style="width: 33%" />
@@ -13,279 +13,328 @@ Core نیست.</p>
 </colgroup>
 <thead>
 <tr class="header">
-<th>نوع بررسی</th>
-<th>نتیجه واقعی</th>
-<th>شاهد</th>
+<th>بررسی تازه W2</th>
+<th>نتیجه</th>
+<th>شاهد در evidence/w2</th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
-<td>Regression ورودی A2</td>
-<td>۲۶۳ تست موفق</td>
-<td>baseline-core-pytest.log</td>
+<td>Baseline سورس W1</td>
+<td>۲۷۰ تست موفق</td>
+<td>baseline-pytest.log</td>
 </tr>
 <tr class="even">
-<td>Regression نهایی و قراردادهای A3</td>
-<td>۲۷۰ تست موفق</td>
+<td>سورس نهایی و Regression جدید</td>
+<td>288 تست موفق</td>
 <td>final-pytest.log</td>
 </tr>
 <tr class="odd">
-<td>آزمایش محلی PostgreSQL</td>
-<td>۷ گروه موفق</td>
-<td>local-postgres/results.json</td>
+<td>مرجع A1 در کپی مستقل</td>
+<td>۳۸ تست موفق</td>
+<td>a1-regression.log</td>
 </tr>
 <tr class="even">
-<td>schema دو Cluster اپراتور</td>
-<td>معتبر در CRD آفلاین</td>
-<td>manifest-validation.json</td>
+<td>PostgreSQL واقعی</td>
+<td>۸ گروه PASS_LOCAL</td>
+<td>postgres-release/results.json</td>
 </tr>
 <tr class="odd">
-<td>E01 تا E07 در Kubernetes</td>
-<td>BLOCKED_ENV</td>
-<td>assignment3/summary.json</td>
+<td>CNPG CRD آفلاین</td>
+<td>۲ Cluster، ۲۵ Resource</td>
+<td>manifests.json</td>
 </tr>
 <tr class="even">
-<td>Image Build / Docker Hub</td>
+<td>E01–E07 و SEC</td>
+<td>BLOCKED_ENV</td>
+<td>kubernetes-final؛ security-verified-blocker.json</td>
+</tr>
+<tr class="odd">
+<td>Build Image / انتشار</td>
 <td>BLOCKED_ENV / BLOCKED_EXTERNAL</td>
-<td>environment.json</td>
+<td>runtime-after-install.json</td>
 </tr>
 </tbody>
 </table>
-<p>همه مسیرهای شاهد نسبت به پوشه evidence هستند؛ فایل‌های واحد در
-evidence/w1 قرار دارند. Docker، kubectl و Minikube در محیط اجرا موجود
-نبودند. PostgreSQL 17.12 مستقل در پوشه آزمایشی نصب و اجرا شد. هیچ
-انتشار، Push، ادعای ضبط ویدیو یا درصد پیشرفت حدسی انجام نشده است.</p>
-<p>تاریخ گزارش: ۲۴ نوامبر ۲۰۲۶، تهران. راهنمای بازتولید، ماتریس پذیرش و
-Handoff در همین بسته قرار دارند.</p>
-<footer>تکلیف سوم سیستم‌های توزیع‌شده | W1 | 1 / ۸</footer></section><section><h1>۲. معماری و استقرار</h1><figure>
-<img src="assets/architecture.svg" alt="معماری" />
-<figcaption aria-hidden="true">معماری</figcaption>
+<p>شواهد W1 بدون تغییر نگه داشته شدند؛ نتیجه تازه در evidence/w2 است.
+هشت گروه PostgreSQL شامل یک تست مشخص‌کردن محدودیت UUID هستند؛ موفقیت آن
+به معنی رفع یکتایی سراسری نیست. گزارش حداکثر ۱۵ صفحه خواسته شده و این
+نسخه ۹ صفحه A4 دارد. تاریخ: ۲۴ نوامبر ۲۰۲۶، تهران؛ زمان فایل‌های
+ماشین‌خوان UTC است.</p>
+<footer>تکلیف سوم سیستم‌های توزیع‌شده | W2 | 1 / ۹</footer></section><section><h1>۲. معماری و تطبیق منابع Kubernetes</h1><figure>
+<img src="assets/architecture.svg"
+alt="معماری طراحی‌شده؛ اجرای کلاستر تأیید نشده است" />
+<figcaption aria-hidden="true">معماری طراحی‌شده؛ اجرای کلاستر تأیید نشده
+است</figcaption>
 </figure>
-<p>Gateway مالک حساب را با بازه‌های ثابت A0001..A1000 و A1001..A2000
-تعیین می‌کند. خواندن و عملیات داخل شارد به Service همان شارد می‌روند.
-انتقال بین شاردها به Coordinator و سپس دو مشارکت‌کننده می‌رسد. هیچ مسیر
-اصلی به Pod IP ثابت وابسته نیست.</p>
-<p>برای Gateway و هر شارد ابتدا دو Replica اپلیکیشن تعریف شده است. HPA
-می‌تواند آن‌ها را تا شش Replica افزایش دهد. در حالت Service Discovery هویت
-Replica می‌تواند نام Pod باشد؛ هویت شارد و حساب همچنان اعتبارسنجی می‌شود.
-در Compose کنترل قبلی A1/A2 باقی است.</p>
-<p>منابع شامل Namespace، چهار Deployment، Service داخلی و NodePort،
-ConfigMap، دو Cluster CR، Migration Job، PVC Journal، HPA، PDB و
-NetworkPolicy هستند. اپراتور CNPG به جای StatefulSet، Pod و PVC
-دیتابیس‌ها را مدیریت می‌کند؛ این معادل انتخابی برای بار stateful است.</p>
-<p>همه منابع در k8s/banking.yaml و مولد آن در
-scripts/assignment3/render.py هستند. اپراتور کامل نسخه 1.27.4 همراه هش
-در vendor نگهداری می‌شود. Image محلی اپلیکیشن banking-a3:w1 و Image
-دیتابیس ghcr.io/cloudnative-pg/postgresql:17.6 است؛ Build و تطابق اجرایی
-این Imageها در این محیط اثبات نشده‌اند.</p>
-<footer>تکلیف سوم سیستم‌های توزیع‌شده | W1 | 2 / ۸</footer></section><section><h1>۳. داده، Replication و Fencing</h1><p>هر شارد دو instance PostgreSQL با PVC مستقل ۲ GiB دارد: یک Primary و
-یک Standby واقعی مبتنی بر WAL Streaming. اپلیکیشن‌ها فقط از Service با
-پسوند rw استفاده می‌کنند. تنظیم max_prepared_transactions برابر ۱۰۰ است؛
-Schema و Receiptهای مالی نیز WAL می‌شوند.</p>
-<p>سیاست دوام remote_apply با یک Standby و dataDurability: required
-انتخاب شده است. نبود Standby باید تأیید Commit را متوقف کند. این تصمیم
-هزینه availability دارد و عامدانه از تنزل به Replication ناهمگام اجتناب
-می‌کند. Schema و Seed از A2 حفظ و جدول Receipt محلی به صورت افزایشی اضافه
-شده‌اند؛ Restart حساب موجود را دوباره مقداردهی نمی‌کند.</p>
-<p>ارتقا و بازپیوستن Primary قبلی در Kubernetes به اپراتور واگذار شده
-است. قابلیت quorum failover نسخه 1.27 به صورت آزمایشی فعال است؛ این
-annotation گواه ایمنی نیست. در E02 باید Primary جدید، بازگشت Standby و
-فقط یک Writer واقعاً مشاهده شوند. حذف اجباری Pod روی Node جداشده یا
-ارتقای دستی بدون Fencing مجاز نیست.</p>
-<p>در آزمایش محلی، Primary واقعاً با توقف immediate خاموش شد؛ وجود نداشتن
-postmaster.pid قدیمی بررسی شد، Standby ارتقا یافت و قبل از پذیرش نوشتن،
-Standby همگام تازه از Primary جدید ساخته شد. ۹۸ Receipt محلی و یک تراکنش
-Prepared حفظ شدند. Commit Prepared پس از ارتقا فقط یک‌بار موجودی را چهار
-واحد کاهش داد.</p>
-<p>این آزمایش با PostgreSQL 17.12 و مدیریت مستقیم فرایند اجرا شده است؛
-رفتار اپراتور، PVC یا failover واقعی Kubernetes را تأیید نمی‌کند. قطع
-Standby در آزمایش جدا نیز نشان داد پاسخ نویسنده حداقل یک ثانیه متوقف
-ماند و بعد از بازگشت Standby یک اثر مالی ثبت شد.</p>
-<footer>تکلیف سوم سیستم‌های توزیع‌شده | W1 | 3 / ۸</footer></section><section><h1>۴. صحت تراکنش و بازیابی Coordinator</h1><p>موتور 2PC تکلیف دوم حفظ شده است. Journal ابتدا NEW و مشخصات
-مشارکت‌کنندگان را پایدار می‌کند. پس از Prepare، تصمیم COMMIT یا ABORT با
-SQLite synchronous=FULL پیش از ارسال ثبت می‌شود. تصمیم COMMIT برگشت‌پذیر
-نیست؛ رکورد NEW بعد از Crash با ABORT بازیابی می‌شود.</p>
-<p>Receipt مشارکت‌کننده داخل همان Prepared Transaction قرار دارد.
-Tombstone مربوط به ABORT مانع از موفق‌شدن Prepare دیررس پس از تأیید لغو
-است. نتیجه ناتمام PENDING می‌ماند؛ حالت UNKNOWN موفق اعلام نمی‌شود. موتور
-در Startup و دوره‌ای تصمیم‌های ناتمام را دوباره تحویل می‌دهد.</p>
-<p>Journal روی PVC مستقل ۱ GiB قرار دارد. Coordinator فقط یک Replica با
-Recreate است و HPA ندارد. قفل فایل انحصاری مانع شروع نویسنده دوم روی
-همان فایل می‌شود؛ HA Coordinator ارائه نشده است. توقف موقت آن پذیرفته
-می‌شود تا تصمیم‌ها از بین نروند.</p>
-<p>برای واریز، برداشت و انتقال داخل شارد جدول local_operation_receipts
-افزوده شد. UUID، Payload و نتیجه یا خطای قطعی همراه تغییر حساب‌ها در یک
-تراکنش Commit می‌شوند. Insert یکتا و قفل ردیف، Retry هم‌زمان را سری
-می‌کنند؛ Payload متفاوت با همان شناسه رد می‌شود. قفل حساب‌ها در ترتیب ثابت
-گرفته می‌شود.</p>
-<p>Gateway در Kubernetes شناسه UUID را برای همه mutationها لازم می‌داند.
-Compose قبلی برای سازگاری همچنان درخواست بدون شناسه را می‌پذیرد؛ آن حالت
-تضمین Retry ندارد. محدوده یکتایی Receipt محلی، شارد است و Journal فضای
-جدا دارد؛ Client باید برای هر عملیات منطقی UUID تازه بسازد و فقط Payload
-یکسان را تکرار کند. شناسه سراسری مشترک بین همه مسیرها enforce نشده
+<p>Client به Gateway می‌رسد. Gateway مالک حساب A0001..A1000 را شارد A و
+A1001..A2000 را شارد B تشخیص می‌دهد. عملیات محلی از Service همان شارد و
+انتقال بین شاردها از Coordinator و مشارکت‌کنندگان عبور می‌کند. IP ثابت Pod
+در مسیر اصلی وجود ندارد؛ کنترل هویت شارد و حساب حفظ شده است.</p>
+<p>Gateway و هر شارد دو Replica اپلیکیشن دارند و HPA تا شش Replica مجاز
+است. Coordinator تک‌نمونه، بدون HPA و دارای Recreate و PVC مستقل است.
+منابع Namespace، Deployment، Service/NodePort، ConfigMap، Secret زمان
+استقرار، Job مهاجرت، PVC، HPA، PDB و NetworkPolicy تعریف شده‌اند.</p>
+<p>هر دیتابیس از CR نوع Cluster اپراتور CloudNativePG استفاده می‌کند. طبق
+مستند رسمی، این اپراتور Pod/PVC را با Custom Pod Controller مدیریت می‌کند
+و StatefulSet نمی‌سازد. در گزارش و دمو نباید StatefulSet ساخته‌شده ادعا
+شود؛ نوع واقعی منابع باید نشان داده شود. مشاهده زنده این منابع همچنان
+مسدود است.</p>
+<p>Image محلی طراحی‌شده banking-a3:w2 است؛ برچسب Registry منتشرشده نیست.
+BANK_IMAGE_REF به مولد Manifest و Build مشترک است. فایل k8s/banking.yaml
+از render.py ساخته می‌شود؛ نسخه اپراتور 1.27.4 به همراه Hash vendored
 است.</p>
-<footer>تکلیف سوم سیستم‌های توزیع‌شده | W1 | 4 / ۸</footer></section><section><h1>۵. Self-healing، مقیاس و تغییر نسخه</h1><p>Probe سلامت پردازش از آمادگی بانکداری جدا است. /health وابسته به DB
-نیست؛ /ready شارد هویت، کامل‌بودن حساب‌ها و writable بودن Primary را بررسی
-می‌کند. در استقرار A3 وجود Standby همگام هم بررسی می‌شود؛ نقش bank فقط
-برای مشاهده آمار Replication عضو pg_read_all_stats است. Readiness
-Coordinator به وجود Engine و دسترسی Journal وابسته است. Gateway آمادگی
-شاردها و Coordinator را ترکیب می‌کند.</p>
-<p>Probe Startup زمان شروع می‌دهد، Liveness خرابی پردازش را تشخیص می‌دهد و
-Readiness Pod ناسالم را از مسیر Service خارج می‌کند. دسترسی مالی
-مسدودکننده در endpointهای async به Thread Pool منتقل شده است. Statement
-Timeout و Lock Timeout کران انتظار DB را محدود می‌کنند، اما لغو انتظار به
-تنهایی شکست قطعی Commit را ثابت نمی‌کند.</p>
-<p>اپلیکیشن‌ها CPU request برابر 100m، حافظه request برابر 96Mi و limit
-برابر 256Mi دارند. HPA از CPU utilization هدف ۶۰٪ با حداقل ۲ و حداکثر ۶
-Replica استفاده می‌کند. Metrics Server در پروفایل Minikube فعال می‌شود.
-E05 باید افزایش و کاهش واقعی Replica را همراه Snapshot موجودی نشان دهد؛
-عملکرد، throughput یا latency کلاستر هنوز اندازه‌گیری نشده است.</p>
-<p>Rolling Update اپلیکیشن با maxUnavailable=0 و maxSurge=1 انجام می‌شود.
-PreStop پنج ثانیه، Termination Grace پنجاه ثانیه و مهلت خاتمه Uvicorn
-سی‌وپنج ثانیه است. درخواستی که پاسخ نگیرد باید با UUID بازیابی شود؛
-موفقیت برای درخواست نیمه‌تمام فرض نمی‌شود.</p>
-<p>E06 revision سالم را زیر بار اعمال می‌کند، سپس Readiness نسخه بعدی را
-عمداً خراب و Rollback می‌کند. قبل، حین و بعد از تزریق بار مالی ادامه دارد.
-دیتابیس از این مسیر Rolling Update نمی‌شود و primaryUpdateStrategy آن
-supervised است.</p>
-<footer>تکلیف سوم سیستم‌های توزیع‌شده | W1 | 5 / ۸</footer></section><section><h1>۶. امنیت و مشاهده‌پذیری</h1><p>Shard Map و SQL در ConfigMap هستند؛ نام کاربر و رمز هر شارد در Secret
-زمان راه‌اندازی ساخته می‌شوند. Secret واقعی و فایل env فعال در خروجی نیست.
-اسکریپت ایجاد Secret از چرخش ضمنی رمز موجود جلوگیری می‌کند. Image
-اپلیکیشن از کاربر غیر root، فایل‌سیستم فقط‌خواندنی و حذف Capability
-استفاده می‌کند؛ Journal و tmp محل‌های نوشتن مشخص هستند.</p>
-<p>Calico برای اعمال NetworkPolicy انتخاب شده است. Policy نمونه ورود به
-اپلیکیشن هر شارد را فقط از Podهای Gateway و Coordinator همان Namespace
-می‌پذیرد. همه شبکه به صورت deny-all تعریف نشده است؛ ارتباط‌های لازم
-اپراتور و DB محدود به این Policy نیستند. این بسته احراز هویت کاربردی یا
-TLS سرتاسری Client را ادعا نمی‌کند.</p>
-<p>Security Runner ابتدا DNS را حل می‌کند، دسترسی Pod مجاز را تأیید و سپس
-Timeout شبکه از Pod فاقد برچسب مجاز را بررسی می‌کند. خطای DNS، Crash یا
-نبود Image PASS تلقی نمی‌شود. نتیجه اعمال Policy هنوز BLOCKED_ENV
-است.</p>
-<p>متریک bank_http_requests_total بر حسب مسیر ثابت و Status HTTP و متریک
-bank_coordinator_transactions بر حسب State در /metrics ارائه می‌شوند.
-Label حساب و UUID در متریک وجود ندارد. Logهای A2 از تغییر سلامت Replica،
-Prepare، تصمیم پایدار، Recovery و عدم قطعیت خروجی می‌دهند. شناسه حساب‌های
-fixture در بعضی Logها دیده می‌شود؛ رمز و توکن لاگ نمی‌شوند.</p>
-<p>برای مشاهده عملی باید Logs، Events، top pods، HPA و Snapshot DB کنار
-هم ثبت شوند. هیچ ادعای enforce شدن امنیت، عملکرد HPA یا صحت probeها در
-کلاستر صرفاً از روی فایل YAML ارائه نشده است.</p>
-<footer>تکلیف سوم سیستم‌های توزیع‌شده | W1 | 6 / ۸</footer></section><section><h1>۷. روش آزمون و شواهد واقعی</h1><p>آزمون ورودی A2 در محدوده tests برابر ۲۶۳ PASS بود. اجرای اولیه pytest
-روی کل Export به علت نام‌های ماژول تکراری آزمایشگاه قدیمی بونوس در
-جمع‌آوری خطا داشت؛ دامنه Regression معتبر به صورت صریح tests تعیین شد.
-سورس A1 بدون تغییر در یک کپی مستقل نیز با ۳۸ تست موفق بررسی شد؛ نسخه
-وابستگی‌ها مطابق محیط A2 بود، نه قفل دقیق A1. پس از هفت تست جدید، نتیجه
-نهایی ۲۷۰ PASS با یک DeprecationWarning کتابخانه ثالث است.</p>
+<footer>تکلیف سوم سیستم‌های توزیع‌شده | W2 | 2 / ۹</footer></section><section><h1>۳. Replication، دوام و Prepared Transaction</h1><p>برای هر شارد دو instance PostgreSQL با PVC مستقل ۲ GiB طراحی شده است.
+برنامه به Service با پسوند rw متصل می‌شود. سیاست دوام remote_apply، یک
+Standby همگام و dataDurability=required است. نبود Standby تأیید Commit
+را متوقف می‌کند و Readiness شارد نیز افت می‌کند. این هزینه availability
+آگاهانه پذیرفته شده است.</p>
+<p>max_prepared_transactions برابر ۱۰۰ است. Schema و Seed افزایشی و
+idempotent هستند؛ ایجاد دوباره Pod، حساب موجود را Reset نمی‌کند. Receipt
+محلی همراه تغییر حساب و Receipt مشارکت‌کننده داخل Prepared Transaction
+ثبت می‌شوند. Journal تصمیم قبل از تحویل COMMIT پایدار است.</p>
+<p>در آزمایش تازه PostgreSQL 17.12، Coordinator پس از تصمیم COMMIT واقعاً
+SIGSTOP شد؛ هر دو مشارکت‌کننده Prepared بودند. Primary A با توقف
+immediate خاموش و Standby ارتقا یافت. قبل از ادامه نوشتن، Standby همگام
+تازه ساخته شد. سپس فرایند Coordinator ادامه یافت و موتور Recovery خود
+سیستم، انتقال را COMMITTED کرد.</p>
+<p>شناسه شاهد: <code>f1886f57-d726-4d3e-8d6f-db7dfc21f32b</code>. تعداد
+Receiptهای محلی حفظ‌شده در شارد A: <strong>99</strong>. Payload و Result
+آن‌ها پیش و پس از ارتقا برابر بودند. موجودی منبع چهار واحد کم و مقصد چهار
+واحد زیاد شد؛ Prepared رهاشده باقی نماند. هیچ تصمیم یا موجودی با SQL
+ترمیم نشد.</p>
+<p>این آزمایش فرایندهای واقعی و Replication واقعی دارد، ولی failover
+اپراتور Kubernetes نیست. Image Manifest PostgreSQL 17.6 است و هنوز
+Build/Pull/Run تأییدشده ندارد. quorum failover نسخه 1.27 آزمایشی است؛
+annotation آن به تنهایی اثبات Fencing یا Single Writer نیست.</p>
+<footer>تکلیف سوم سیستم‌های توزیع‌شده | W2 | 3 / ۹</footer></section><section><h1>۴. Coordinator، سلامت و دامنه Idempotency</h1><p>موتور 2PC و قرارداد Journal از W1 حفظ شد. NEW پس از Crash بدون تصمیم
+COMMIT به ABORT می‌رود؛ تصمیم COMMIT پایدار برگشت‌پذیر نیست. Receipt
+مشارکت‌کننده و Abort Tombstone مانع اثر تکراری و Prepare دیررس پس از
+ABORT می‌شوند. UNKNOWN/PENDING موفق اعلام نمی‌شوند.</p>
+<p>در W1، Startup پیش از پاسخ‌گویی منتظر Recovery بود. W2 sweep اولیه را
+در task پس‌زمینه اجرا می‌کند تا /health قابل پاسخ باشد؛ /ready و درخواست
+مالی تازه تا پایان sweep مسدود می‌مانند. خطای موقت sweep با تأخیر و Log
+دوباره تلاش می‌شود. خطای Startup قفل Journal را در finally آزاد می‌کند؛
+بازتولید W1 نشان داد Traceback نگه‌داشته‌شده می‌توانست نویسنده بعدی را
+مسدود کند.</p>
+<p>Coordinator تک‌نمونه و تک‌نویسنده است. قفل فایل و Recovery محلی بررسی
+شدند؛ دسترسی UID 10001، fsGroup و SQLite روی PVC واقعی هنوز نیازمند
+کلاستر است. HA Coordinator ارائه نشده است.</p>
+<p>Receipt عملیات محلی با UUID و Payload یکتا در همان شارد پایدار می‌شود.
+Retry همان درخواست در همان دامنه اثر تازه ندارد و Payload متفاوت در همان
+دامنه رد می‌شود. آزمایش مستقل نشان داد همان UUID در Local-A، Local-B و
+Coordinator برای درخواست‌های منطقی متفاوت پذیرفته می‌شود؛ Registry سراسری
+وجود ندارد.</p>
+<p>این محدودیت Open است. Client باید برای هر عملیات منطقی UUID تازه
+بسازد و فقط همان Payload را در همان مسیر Retry کند. افزودن Registry
+مرکزی بدون طرح مهاجرت و آزمون Live می‌توانست مسیر Recovery و availability
+را تغییر دهد و انجام نشد. بنابراین ادعای یکتایی سراسری UUID ارائه
+نمی‌شود.</p>
+<footer>تکلیف سوم سیستم‌های توزیع‌شده | W2 | 4 / ۹</footer></section><section><h1>۵. اصلاح Runner و کیفیت شواهد</h1><p>Oracle جدید فقط مجموع پول را نمی‌سنجد: موجودی تک‌تک حساب‌ها، نبود مقدار
+منفی، خالی‌شدن Preparedها، بقای Payload/Result Receiptهای قبلی، تطابق
+Receipt جدید با درخواست و legهای debit/credit هر COMMIT را بررسی می‌کند.
+تراکنش ABORTED نباید leg کامیت‌شده داشته باشد. Abort معتبر از معادله اثر
+مالی حذف می‌شود؛ نتیجه نامعلوم موجب موفقیت آزمون نمی‌شود.</p>
+<p>E01 درخواست خواندن از Replica سالم و EndpointSliceها را هنگام حذف Pod
+ثبت می‌کند. تلاش‌های ناموفق خواندن پنهان نمی‌شوند. E02 هر دو شارد را آزمایش
+می‌کند، دو Prepared و COMMIT پایدار را پیش از تزریق ثبت و Role/LSN را
+نمونه‌برداری می‌کند. UID قدیم، Primary تازه و بازگشت Standby باید تأیید
+شوند. نمونه‌برداری، اثبات همه وضعیت‌های میان دو نمونه یا تحمل Partition
+نیست.</p>
+<p>E04 سه gate واقعی Crash، Status نهایی، نبود Prepared و بازایجاد Pod
+Coordinator با Journal پایدار را بررسی می‌کند. E07 انقضای مهلت Caller حین
+درخواست، Retryهای هم‌زمان با UUID ثابت و رد Payload متعارض در همان دامنه
+را ثبت می‌کند.</p>
+<p>هر اجرا مسیر تازه دارد؛ شواهد قدیمی بازنویسی نمی‌شود. سناریوی
+شکست‌خورده FAIL و وابسته‌های اجرا‌نشده NOT_RUN می‌شوند. E01–E07 فقط پس از
+اجرای واقعی روی context/namespace آزمایش و گذر از Oracle می‌توانند
+PASS_LIVE شوند. اجرای حاضر همه آن‌ها را BLOCKED_ENV ثبت کرد.</p>
+<p>تست‌های جدید Oracle عمداً موارد «مجموع درست ولی حساب غلط»، «Receipt
+گم‌شده/عوض‌شده»، «Payload غلط»، «Prepared باقی‌مانده» و «leg کامیت برای
+ABORTED» را رد کردند. این تست‌ها PASS_LOCAL هستند و اجرای کلاستر را
+شبیه‌سازی‌شده قبول نکرده‌اند.</p>
+<footer>تکلیف سوم سیستم‌های توزیع‌شده | W2 | 5 / ۹</footer></section><section><h1>۶. HPA، Update، امنیت و Metrics</h1><p>HPA فقط اپلیکیشن‌های Stateless را هدف می‌گیرد. CPU request هر اپلیکیشن
+100m، حافظه request برابر 96Mi و limit برابر 256Mi است؛ حداقل/حداکثر
+Replica برابر ۲/۶ و هدف CPU برابر ۶۰٪ است. در E05 بار مالی دو شارد و 2PC
+تا پایان Scale-Up و Scale-Down ادامه دارد؛ بار خواندن جداگانه، خطا و
+duration و نمونه‌های desired/current ثبت می‌کند. تغییر دستی Replica ملاک
+پذیرش نیست.</p>
+<p>E06 با release یکتا واقعاً revision تازه می‌سازد. نسخه بعدی Readiness
+عمداً خراب دارد و باید Event با HTTP 404 مشاهده شود. Rollback در finally
+اجرا می‌شود؛ تست واحد، اجرای cleanup حتی با شکست بررسی revision را تأیید
+کرد. PreStop، grace period و UUID برای درخواست قطع‌شده حفظ شدند. دیتابیس
+از این مسیر update نمی‌شود.</p>
+<p>Probe مثبت امنیت از Gateway موجود انجام می‌شود؛ Pod آزمایش با
+app=gateway ساخته نمی‌شود تا وارد Service بیرونی نشود. Pod غیرمجاز نام و
+برچسب یکتا دارد. DNS failure یا Crash، قطع NetworkPolicy محسوب نمی‌شود؛
+هم دسترسی مثبت و هم Timeout شبکه منفی لازم است. enforce شدن Policy هنوز
+BLOCKED_ENV است.</p>
+<p>متریک‌ها شامل شمارنده HTTP/error، Histogram زمان تا Header، آخرین
+نتیجه Readiness، Inflight و State تراکنش Coordinator هستند. Gauge آمادگی
+وضعیت آخرین Probe است؛ پیش‌بینی سلامت آینده نیست. Label حساب یا UUID در
+Metrics وجود ندارد. Logs بازیابی و تصمیمات باقی هستند.</p>
+<p>Secretها فقط زمان استقرار ساخته می‌شوند. Collector از Secret،
+kubeconfig یا Docker auth خروجی نمی‌گیرد و متن‌های حساس شناخته‌شده را
+Redact می‌کند. تست واحد، رمز مصنوعی داخل JSON تو در تو را حذف و داده مالی
+را حفظ کرد.</p>
+<footer>تکلیف سوم سیستم‌های توزیع‌شده | W2 | 6 / ۹</footer></section><section><h1>۷. آزمون‌های محلی مستقل و دامنه آن‌ها</h1><p>Baseline W1 در W2 دوباره ۲۷۰ تست موفق داشت. سورس نهایی با ۱۸ تست جدید
+مجموعاً ۲۸۸ تست موفق و یک DeprecationWarning کتابخانه ثالث دارد. مرجع A1
+در کپی جدا ۳۸ تست موفق داشت؛ وابستگی‌ها محیط A2 هستند، نه قفل دقیق
+A1.</p>
 <table>
 <thead>
 <tr class="header">
-<th>آزمایش محلی با DB واقعی</th>
+<th>گروه PostgreSQL تازه</th>
 <th>نتیجه</th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
-<td>Schema/Seed مجدد بدون Reset</td>
-<td>PASS</td>
+<td>Seed مجدد پس از واریز واقعی، بدون Reset</td>
+<td>PASS_LOCAL</td>
 </tr>
 <tr class="even">
-<td>Retry موازی واریز، برداشت و انتقال محلی + تعارض UUID</td>
-<td>PASS</td>
+<td>Retry موازی واریز/برداشت/انتقال و تعارض UUID</td>
+<td>PASS_LOCAL</td>
 </tr>
 <tr class="odd">
-<td>۹۰ عملیات موازی؛ مجموع واریز منهای برداشت = ۳۰</td>
-<td>PASS</td>
+<td>۹۰ عملیات مختلط و معادله پول</td>
+<td>PASS_LOCAL</td>
 </tr>
 <tr class="even">
-<td>Crash فرایند Coordinator در سه gate و بازیابی Journal</td>
-<td>PASS</td>
+<td>Crash فرایند Coordinator در سه gate و Recovery</td>
+<td>PASS_LOCAL</td>
 </tr>
 <tr class="odd">
-<td>توقف تأیید نوشتن هنگام نبود Standby</td>
-<td>PASS</td>
+<td>توقف پاسخ و افت Readiness بدون Standby</td>
+<td>PASS_LOCAL</td>
 </tr>
 <tr class="even">
 <td>قرارداد HTTP Gateway/Shard/Coordinator با DB واقعی</td>
-<td>PASS</td>
+<td>PASS_LOCAL</td>
 </tr>
 <tr class="odd">
-<td>ارتقای Standby پس از توقف Primary و بازیابی Prepared</td>
-<td>PASS</td>
+<td>مشخص‌کردن دامنه برخورد UUID</td>
+<td>PASS_LOCAL؛ یکتایی سراسری برقرار نیست</td>
+</tr>
+<tr class="even">
+<td>Prepared دوطرفه، توقف Coordinator و ارتقای DB</td>
+<td>PASS_LOCAL</td>
 </tr>
 </tbody>
 </table>
-<p>در gate پس از Prepare اول، خروج فرایند ۸۶ و بازیابی نهایی ABORTED
-مشاهده شد؛ بعد از تصمیم پایدار و بعد از Ack اول، بازیابی COMMITTED بود.
-هیچ Prepared رهاشده پس از Recovery باقی نماند. مسیر HTTP در آزمون
-قرارداد ASGI درون‌فرایندی است؛ در آزمون Engine از MockTransport برای
-ارسال استفاده می‌شود، اما SQL، WAL، Replication و Crash واقعی هستند.</p>
-<p>فایل local-postgres/results.json وضعیت حساب‌ها، مجموع پول، GID و
-Status تراکنش‌ها را ثبت می‌کند. Total اولیه A برابر ۱۰۰۰۰۰۰ و B برابر
-۹۹۹۵۰۰ بود؛ اختلاف Seed موجود A2 حفظ شد. Oracle همیشه از Snapshot اولیه
-همان اجرا استفاده می‌کند و همه حساب‌ها را در آزمایش‌های Kubernetes تطبیق
-می‌دهد؛ فرض ۱۰۰۰ برای همه حساب‌ها ندارد.</p>
-<footer>تکلیف سوم سیستم‌های توزیع‌شده | W1 | 7 / ۸</footer></section><section><h1>۸. آزمایش‌های اجباری و ادامه پذیرش</h1><table>
+<p>PostgreSQL و WAL و فرایندهای Crash/Stop واقعی‌اند. انتقال فراخوانی
+Engine به Participant از MockTransport و قرارداد HTTP از ASGI
+درون‌فرایندی استفاده می‌کند؛ این به معنی تست Service DNS، Container یا
+Kubernetes نیست. داده‌ها fixture تازه و ایزوله‌اند. مقدار اولیه شارد B
+مطابق سورس A2 برابر ۹۹۹۵۰۰ است؛ Oracle از مقدار واقعی شروع می‌کند.</p>
+<p>نتایج خام در evidence/w2/postgres-release/results.json، Logs
+Primary/Standby و paused-coordinator.log هستند. تست‌های محلی مراحل خرابی
+Kubernetes، امنیت CNI، PVC، HPA یا Rollout را PASS نکرده‌اند.</p>
+<footer>تکلیف سوم سیستم‌های توزیع‌شده | W2 | 7 / ۹</footer></section><section><h1>۸. وضعیت الزامات و هفت آزمایش</h1><table>
 <thead>
 <tr class="header">
-<th>شناسه</th>
-<th>مسیر قابل بازتولید</th>
-<th>وضعیت واقعی</th>
+<th>الزام Core</th>
+<th>وضعیت</th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
-<td>E01</td>
-<td>حذف Pod شارد حین بار مالی</td>
+<td>C01 استقرار، Service Discovery و ورودی</td>
 <td>BLOCKED_ENV</td>
 </tr>
 <tr class="even">
-<td>E02</td>
-<td>خرابی Primary، مشاهده ارتقا و Single Writer</td>
+<td>C02 Primary/Standby پایدار و Failover اپراتور</td>
 <td>BLOCKED_ENV</td>
 </tr>
 <tr class="odd">
-<td>E03</td>
-<td>عملیات موازی مختلط و Oracle همه حساب‌ها</td>
+<td>C03 Self-healing و Probeها در کلاستر</td>
 <td>BLOCKED_ENV</td>
 </tr>
 <tr class="even">
-<td>E04</td>
-<td>سه Crash حساس و بازایجاد Pod Coordinator</td>
+<td>C04 HPA خودکار زیر بار</td>
 <td>BLOCKED_ENV</td>
 </tr>
 <tr class="odd">
-<td>E05</td>
-<td>CPU load، Scale-Up/Down خودکار و DB oracle</td>
+<td>C05 Update و Rollback زیر بار</td>
 <td>BLOCKED_ENV</td>
 </tr>
 <tr class="even">
-<td>E06</td>
-<td>revision سالم، شکست Readiness و Rollback زیر بار</td>
+<td>C06 Config/Secret، Policy و مشاهده‌پذیری زنده</td>
 <td>BLOCKED_ENV</td>
 </tr>
 <tr class="odd">
-<td>E07</td>
-<td>انقضای مهلت Client و Retry همان UUID</td>
+<td>C07 تضمین تراکنش هنگام تغییرات کلاستر</td>
 <td>BLOCKED_ENV</td>
 </tr>
 </tbody>
 </table>
-<p>Runner فایل مستقل JSON برای هر سناریو و Summary ماشین‌خوان و انسانی
-تولید می‌کند. Snapshot DB، فرمان تزریق و خروجی kubectl کنار هم ثبت
-می‌شوند. در این اجرا نبود kubectl و Minikube مانع همه سناریوها بود؛
-آزمایش محلی جای آن‌ها ثبت نشده است.</p>
-<p>Build Image نیز به علت نبود Docker انجام نشد. اتصال مجاز Docker Hub و
-Remote GitHub در اختیار نبود؛ انتشار BLOCKED_EXTERNAL است. Branch و
-تاریخچه محلی همراه Patch و Git Bundle برای تحویل وجود دارد. ویدیو ضبط
-نشده؛ سناریوی ترتیبی حداکثر بیست دقیقه و Runbook آماده است.</p>
-<p><strong>اقدام لازم برای ادامه:</strong> بسته را در محیط آزمایشی دارای
-Docker/Minikube اجرا کنید؛ ابتدا cluster.sh up و سپس experiments.py و
-security.py. اگر نتیجه FAIL بود، قبل از تغییر Status باید خطا رفع و
-شواهد دوباره تولید شوند. W2 باید non-root PVC، webhook/CRD، HPA، Fencing
-و Policy را مستقل بررسی کند.</p>
-<p>منابع طراحی: PDF رسمی ورودی؛ سورس A1/A2؛ مستندات رسمی نسخه 1.27
-CloudNativePG در مسیرهای replication، failover، installation_upgrade و
-failure_modes در cloudnative-pg.io/docs/1.27. نسخه اپراتور vendored است؛
-quorum failover آن آزمایشی است. این گزارش ۸ صفحه دارد و فاقد ادعای
-CORE_VERIFIED است.</p>
-<footer>تکلیف سوم سیستم‌های توزیع‌شده | W1 | 8 / ۸</footer></section></body></html>
+<table>
+<thead>
+<tr class="header">
+<th>آزمایش الزامی</th>
+<th>وضعیت</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>E01 خرابی Pod اپلیکیشن</td>
+<td>BLOCKED_ENV</td>
+</tr>
+<tr class="even">
+<td>E02 خرابی Primary دیتابیس</td>
+<td>BLOCKED_ENV</td>
+</tr>
+<tr class="odd">
+<td>E03 تراکنش‌های هم‌زمان</td>
+<td>BLOCKED_ENV</td>
+</tr>
+<tr class="even">
+<td>E04 وقفه Coordinator</td>
+<td>BLOCKED_ENV</td>
+</tr>
+<tr class="odd">
+<td>E05 Autoscaling زیر بار</td>
+<td>BLOCKED_ENV</td>
+</tr>
+<tr class="even">
+<td>E06 Rolling Update و Rollback</td>
+<td>BLOCKED_ENV</td>
+</tr>
+<tr class="odd">
+<td>E07 درخواست‌های تکراری</td>
+<td>BLOCKED_ENV</td>
+</tr>
+</tbody>
+</table>
+<p>SEC نیز BLOCKED_ENV است. ماتریس پذیرش کامل در سه قالب
+JSON/CSV/Markdown مسیر کد، فرمان و شاهد هر ردیف را دارد. این جدول وجود
+کد را انکار نمی‌کند؛ نشان می‌دهد شرط پذیرش Live هنوز تحقق نیافته است. هیچ
+درصد حدسی یا نمره استاد از تعداد تست‌ها محاسبه نشده است.</p>
+<footer>تکلیف سوم سیستم‌های توزیع‌شده | W2 | 8 / ۹</footer></section><section><h1>۹. بلاکر، تحویل و اقدام مالک</h1><p>ابزارهای kubectl 1.33.1، Minikube 1.36.0 و Docker 27.5.1 نصب شدند.
+Docker/containerd در محیط ایزوله امتحان شد و با منع mount و ساخت Unix
+Socket شکست خورد. Docker build کد ۱ و Minikube پس از نصب ابزار کد ۶۹
+گرفت؛ پیام مشترک socket: operation not permitted بود. Server dry-run نیز
+به علت نبود context واقعی ممکن نشد.</p>
+<p>یک خطای واقعی تشخیص محیط نیز اصلاح شد: docker info –format با وجود
+خطای اتصال در این محیط کد صفر می‌داد. Preflight اکنون JSON واقعی
+Server.Version را می‌سنجد و مقدار null/خالی را نمی‌پذیرد. بازاجرای toolkit
+پس از اصلاح، BLOCKED_ENV و ZIP تشخیصی معتبر تولید کرد؛ تلاش ناموفق قبلی
+حذف نشد.</p>
+<p><strong>اقدام اصلی مالک:</strong> بسته را روی Ubuntu/WSL2 آزمایشی
+دارای Docker سالم استخراج و از ریشه source فرمان
+<code>bash scripts/assignment3/run_w2.sh</code> را اجرا و فایل
+EVIDENCE.zip چاپ‌شده را برای ممیزی برگرداند. Runner Port Forward را خودش
+مدیریت می‌کند؛ توقف پایان کار PVC و Journal را حذف نمی‌کند. مسیر کامل
+موفقیت toolkit هنوز NOT_RUN است.</p>
+<p>انتشار GitHub و Docker Hub جداگانه BLOCKED_EXTERNAL است: مقصد و اتصال
+مجاز مشخص نشده و گیت Live هم بسته نشده است. publish.sh فقط همان Image ID
+ساخته‌شده و تأییدشده با E01–E07 و Security موفق را Tag/Push می‌کند. ویدیو
+NOT_RUN است؛ سناریوی حداکثر بیست دقیقه طبق ترتیب PDF تحویل شده است. هیچ
+رمز یا توکن در گفت‌وگو درخواست نشده است.</p>
+<p>منابع رسمی بررسی‌شده: cloudnative-pg.io/docs/1.27/controller، failover
+و release_notes/v1.27 و CHANGELOG مخزن kubernetes/minikube. CNPG 1.27.4
+طبق Release Notes خارج از پشتیبانی است؛ Pinهای W1 برای آزمایش
+بازتولیدپذیر حفظ شدند و ارتقای بدون محیط تست انجام نشد. PDF رسمی مرجع
+نهایی پذیرش باقی است.</p>
+<footer>تکلیف سوم سیستم‌های توزیع‌شده | W2 | 9 / ۹</footer></section></body></html>

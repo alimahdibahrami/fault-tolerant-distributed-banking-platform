@@ -1,10 +1,34 @@
-# ‏راهنمای اجرای A3 از صفر
+# ‏راهنمای اجرایی W2 — Ubuntu / WSL2
 
-‏تمام فرمان‌ها در Bash و ریشه همین سورس اجرا می‌شوند. در Windows از Ubuntu/WSL2 دارای Docker استفاده کنید. این مسیر فقط پروفایل تازه `banking-a3` را هدف می‌گیرد؛ سرویس‌های قبلی دست‌کاری نمی‌شوند.
+‏وضعیت این تحویل **VERIFICATION_BLOCKED** است. به علت منع Unix Socket، Docker/containerd در محیط Work اجرا نشد. مسیر زیر برای محیط آزمایشی مستقل دارای Docker سالم است؛ هیچ Volume یا Namespace خارج از banking-a3 را تغییر نمی‌دهد.
 
-## ‏پیش‌نیاز
+## ‏پیش‌نیاز و اجرای یک‌فرمانی
 
-‏Docker Engine سالم، Minikube، kubectl سازگار با Kubernetes 1.33، Python 3.12 و دسترسی به Registryها لازم‌اند. حداقل پیشنهادی ماشین: ۴ CPU، ۸ GiB RAM اختصاصی Minikube و ۳۰ GiB دیسک؛ چهار PostgreSQL مجموعاً حداقل ۱ GiB درخواست حافظه دارند. Limit مجموع اپلیکیشن‌ها در HPA حداکثری بالاتر از ظرفیت یک ماشین کوچک است؛ بار و ظرفیت واقعی را کنترل کنید.
+‏Ubuntu/WSL2، Python 3.12 با venv، curl، git و Docker Engine یا Docker Desktop با WSL Integration فعال لازم‌اند. حداقل پیشنهاد W1: ۴ CPU و ۸ GiB حافظه اختصاصی Minikube، ۳۰ GiB دیسک و حافظه اضافی برای Host. Docker باید با حساب معمول کار کند؛ کل اسکریپت را با sudo اجرا نکنید. Minikube 1.36.0 و kubectl 1.33.1 در صورت نبود ابزار، از منبع رسمی و همراه کنترل checksum نصب می‌شوند.
+
+‏از ریشه سورس:
+
+```bash
+bash scripts/assignment3/run_w2.sh
+```
+
+‏این مسیر Python dependencies را ایزوله نصب می‌کند، Server واقعی Docker را بررسی، Regression و Schema را اجرا، Minikube را راه‌اندازی، Image را Build/Load، CRD و منابع را apply و Port Forward موقت را خودش مدیریت می‌کند. سپس E01–E07 و Security اجرا و یک فایل `*_EVIDENCE.zip` در پوشه اجرا تولید می‌شود. نتیجه روی کنسول چاپ می‌شود. در حالت معمول پس از جمع‌آوری شواهد پروفایل متوقف می‌شود؛ PVC، Journal و داده حذف نمی‌شوند.
+
+‏برای بازماندن کلاستر برای دمو:
+
+```bash
+bash scripts/assignment3/run_w2.sh --keep-running
+```
+
+‏برای کلاستر از قبل مستقر و دارای برچسب isolated-lab:
+
+```bash
+bash scripts/assignment3/run_w2.sh --existing --keep-running
+```
+
+‏حالت existing Image تازه نمی‌سازد؛ برای نشر Image تأییدشده باید اجرای کامل Build/Deploy انجام شده باشد. مسیر موفقیت کامل toolkit در Work اجرا نشده است؛ مسیر تشخیص بلاکر و تولید ZIP واقعاً بررسی شده است. اگر نصب Python dependencies پیش از شروع runner شکست بخورد، خروجی خطا را نگه دارید و اتصال بسته‌ها را رفع کنید.
+
+## ‏مسیر مرحله‌ای و بررسی وضعیت
 
 ```bash
 python3 -m venv .venv
@@ -13,95 +37,67 @@ pip install -r requirements-assignment3.txt
 bash scripts/assignment3/check.sh
 bash scripts/assignment3/cluster.sh up
 bash scripts/assignment3/cluster.sh status
-```
-
-‏اسکریپت up کلاستر را با Calico، Metrics Server و Kubernetes v1.33.1 می‌سازد، اپراتور vendored را نصب و Image محلی را بارگذاری می‌کند. Secretهای تازه فقط بار اول ساخته می‌شوند. اجرای دوباره secrets با وجود هرکدام از دو Secret رد می‌شود؛ رمز دیتابیس فعال را تصادفی عوض نکنید. هیچ Secret واقعی در آرشیو نیست.
-
-‏اگر Build/Registry شکست خورد، همان خطا را رفع کنید؛ استقرار Skeleton را آماده فرض نکنید. `Cluster Ready`، تکمیل هر دو Migration Job و Rollout چهار Deployment باید تأیید شوند. Migration روی حساب موجود Reset انجام نمی‌دهد. برای تکرار Migration بعد از تغییر schema فقط Job همان شارد را حذف و Manifest را دوباره apply کنید؛ PVCها را حذف نکنید.
-
-## ‏ورودی بیرونی و بانکداری
-
-‏ترمینال ۱:
-
-```bash
 bash scripts/assignment3/cluster.sh access
 ```
 
-‏ترمینال ۲:
+‏آخرین فرمان در ترمینال خودش باز می‌ماند و پورت 18081 را فقط روی loopback باز می‌کند. برای توقف قابل بازگشت: `bash scripts/assignment3/cluster.sh down`. برای ادامه: `minikube start -p banking-a3` سپس status. هیچ دستور delete Namespace، حذف PVC یا prune در این مسیر وجود ندارد.
+
+‏Image محلی `banking-a3:w2` است و هنوز Registry Digest منتشرشده ندارد. با متغیر BANK_IMAGE_REF می‌توان نام Image را به طور یکسان در Build و مولد Manifest تعیین کرد. پس از apply، Cluster Ready، دو Job مهاجرت complete و چهار Deployment available باید تأیید شوند. fsGroup Coordinator و دسترسی Journal روی PVC از موارد ضروری بررسی Live هستند.
+
+## ‏بانکداری و UUID
 
 ```bash
-curl -fsS http://127.0.0.1:18081/ready
-curl -fsS http://127.0.0.1:18081/api/v1/accounts/A0001/balance
-python3 - <<'PY'
-import httpx,uuid
-url='http://127.0.0.1:18081/api/v1/operations'
-for b in [
- {'action':'deposit','account':'A0001','amount':10},
- {'action':'withdraw','account':'A0001','amount':5},
- {'action':'transfer','from_account':'A0001','to_account':'A0002','amount':2},
- {'action':'transfer','from_account':'A0001','to_account':'A1001','amount':3}]:
- b['transaction_id']=str(uuid.uuid4())
- r=httpx.post(url,json=b,timeout=30)
- print(b['transaction_id'],r.status_code,r.json())
-PY
+python -m client.main --server http://127.0.0.1:18081 balance A0001
+python -m client.main --server http://127.0.0.1:18081 deposit A0001 1
+python -m client.main --server http://127.0.0.1:18081 transfer A0001 A0002 1
+python -m client.main --server http://127.0.0.1:18081 transfer A0001 A1001 1
 ```
 
-‏NodePort برابر 30081 است. Port Forward مسیر قابل اتکای Docker Driver روی Windows است؛ سرویس Gateway خارجی NodePort نیز در Manifest تعریف شده است. Timeout، 202 یا UNKNOWN_OUTCOME موفقیت نیست. برای انتقال بین شاردی `/api/v1/transactions/{uuid}` را Query کنید؛ برای عملیات محلی همان درخواست و UUID را دوباره بفرستید و Receipt در DB را بررسی کنید. UUID را بین دو Payload یا دو نوع مسیر دوباره استفاده نکنید. Ledger بدون سیاست حذف حفظ می‌شود؛ حذف آن تضمین Retry را از بین می‌برد.
+‏Client شناسه را پیش از ارسال چاپ می‌کند. در Timeout فقط همان Payload و UUID را با `--transaction-id UUID` تکرار کنید. UUID برای هر عملیات منطقی تازه باشد؛ بین شارد یا Local/Coordinator دوباره استفاده نشود. برای انتقال بین شاردی فرمان `status UUID` موجود است. UNKNOWN_OUTCOME و PENDING موفقیت نیستند. برای عملیات محلی همان درخواست را با UUID تکرار و Receipt آن را در DB بررسی کنید. Schema idempotent است و موجودی حساب قبلی را Reset نمی‌کند.
 
-## ‏اجرای شواهد اجباری
+## ‏آزمون‌ها و شواهد
 
 ```bash
-python3 scripts/assignment3/experiments.py
-python3 scripts/assignment3/security.py > evidence/assignment3/security.json
+python scripts/assignment3/experiments.py
+python scripts/assignment3/security.py
+# اجرای تکی؛ خروجی خودکار تازه است:
+python scripts/assignment3/experiments.py --only E02
 ```
 
-‏Runner فقط روی context صریح banking-a3 و Namespace با برچسب isolated-lab اجرا می‌شود. کلاستر تازه با Seed اولیه توصیه می‌شود. هر اجرا موجودی‌ها را از DB فعلی می‌خواند و انتظار را بر همان اساس می‌سازد؛ از Reset حساب استفاده نمی‌کند. اجرای بارهای سنگین پی‌درپی ممکن است منابع یا موجودی حساب بار را کاهش دهد؛ قبل از آزمایش آن‌ها را بررسی کنید. اگر آزمون FAIL شود، بقیه برای جلوگیری از مخلوط‌شدن شواهد BLOCKED_ENV می‌شوند؛ علت شکست قبلی در Summary مشخص است. حالت تکی با `--only E04` موجود است.
+‏در حالت پیش‌فرض، خروجی هر اجرا مسیر تازه دارد؛ فایل شواهد قبلی بازنویسی نمی‌شود. برای انتخاب مسیر از `--output` استفاده کنید. در صورت FAIL، بقیه سناریوها NOT_RUN می‌شوند؛ ابتدا وضعیت را بررسی کنید. هر UUID، همه موجودی‌ها، Payload/Result Receiptهای قبلی، legهای Commit و Preparedها مبنای Oracle هستند. توزیع زمانی درخواست‌ها و نمونه‌های HPA/Role نیز ثبت می‌شوند.
 
-‏خروجی هر E شامل فرمان‌های kubectl، Snapshot همه موجودی‌ها، Receiptها، Preparedها و وضعیت تراکنش است. PASS فقط پس از تطبیق موجودی تک‌تک حساب‌ها داده می‌شود. خروجی Summary هم JSON و هم Markdown است. Security Script یک Pod مجاز و یک Pod غیرمجاز می‌سازد؛ فقط موفقیت دسترسی مجاز و Timeout شبکه برای غیرمجاز پذیرفته می‌شود؛ خطای DNS موفقیت امنیتی نیست.
+‏E02 هر شارد را با دو Prepared و تصمیم COMMIT پایدار آزمایش می‌کند. Coordinator به کمک فایل fault مختص UUID به طور موقت SIGSTOP می‌شود و در finally با SIGCONT ادامه می‌یابد؛ Liveness نیز ممکن است آن را Restart کند. هیچ تصمیم یا موجودی از طریق SQL اصلاح نمی‌شود. روی Node نامعلوم یا جداشده Force Delete/Promote نکنید. آزمایش تک‌نود بودن و Ready بودن Node را کنترل می‌کند؛ اثبات تحمل Network Partition یا نابودی دیسک از دامنه این مأموریت خارج است.
 
-## ‏بازرسی DB و Replication
+‏برای جمع‌آوری مجدد فقط شواهد مجاز:
 
 ```bash
-kubectl --context banking-a3 -n banking-a3 get clusters,pods,pvc
+python scripts/assignment3/collect_evidence.py evidence/w2/runs/NAME_OF_RUN
+```
+
+‏Collector از Secret، kubeconfig، Docker auth، env واقعی یا DB dump شخصی خروجی نمی‌گیرد. فقط منابع بانکی Namespace تست، Events و Logs انتخاب‌شده را ثبت و رشته‌های حساس شناخته‌شده را حذف می‌کند. خروجی مالی fixture باقی می‌ماند. ZIP تشخیصی را برای ممیزی مجدد ارسال کنید.
+
+## ‏بررسی Replication، Journal و Metrics
+
+```bash
+kubectl --context banking-a3 -n banking-a3 get clusters,pods,pvc,statefulsets
 PRIMARY=$(kubectl --context banking-a3 -n banking-a3 get cluster db-a -o jsonpath='{.status.currentPrimary}')
-kubectl --context banking-a3 -n banking-a3 exec "$PRIMARY" -c postgres -- psql -X -d bank_a -c 'SELECT application_name,state,sync_state FROM pg_stat_replication'
+kubectl --context banking-a3 -n banking-a3 exec "$PRIMARY" -c postgres -- psql -X -d bank_a -c 'SELECT application_name,state,sync_state,replay_lsn FROM pg_stat_replication'
 kubectl --context banking-a3 -n banking-a3 exec "$PRIMARY" -c postgres -- psql -X -d bank_a -c 'SELECT * FROM pg_prepared_xacts'
-kubectl --context banking-a3 -n banking-a3 exec "$PRIMARY" -c postgres -- psql -X -d bank_a -c 'SELECT transaction_id,payload,result,error_code FROM local_operation_receipts ORDER BY created_at DESC LIMIT 10'
 kubectl --context banking-a3 -n banking-a3 logs deployment/coordinator --tail=100
+kubectl --context banking-a3 -n banking-a3 get hpa
 kubectl --context banking-a3 -n banking-a3 top pods
-kubectl --context banking-a3 -n banking-a3 get hpa -w
+curl -fsS http://127.0.0.1:18081/metrics
 ```
 
-‏در E02 حذف واقعی Pod دیتابیس با Node سالم انجام می‌شود؛ ارتقا به عهده اپراتور است. در Node جداشده یا نامعلوم از force-delete یا promote دستی استفاده نکنید؛ نبود شاهد Fencing به معنی توقف آزمایش است. synchronous_commit را برای تسریع به local/off تغییر ندهید. برای 2PC هر Prepared باید از تصمیم Journal تعیین تکلیف شود؛ COMMIT/ROLLBACK دستی و اصلاح موجودی ممنوع است.
+‏CNPG از StatefulSet استفاده نمی‌کند؛ لیست خالی را پنهان نکنید و Cluster CR، Pod و PVC واقعی را نشان دهید. sync strict را شل نکنید. اگر Prepared باقی ماند، فقط Recovery موتور و Journal باید آن را تعیین تکلیف کنند.
 
-## ‏بازیابی و توقف قابل بازگشت
+## ‏آزمایش PostgreSQL مستقل و انتشار
 
 ```bash
-# Restart stateless applications only; no DB rollout here.
-kubectl --context banking-a3 -n banking-a3 rollout restart deployment/gateway deployment/shard-a deployment/shard-b
-# Journal persists; coordinator uses Recreate and refuses concurrent writers.
-kubectl --context banking-a3 -n banking-a3 rollout restart deployment/coordinator
-# Preserve cluster, journal, database PVCs and images.
-bash scripts/assignment3/cluster.sh down
-# Resume without recreating credentials or disk.
-minikube start -p banking-a3
-bash scripts/assignment3/cluster.sh status
+PG_BIN=/usr/lib/postgresql/17/bin PG_SHARE=/usr/share/postgresql/17 \
+python scripts/assignment3/local_lab.py
 ```
 
-‏برای Rollback کد از `kubectl rollout undo deployment/shard-a` و بررسی Rollout استفاده کنید. E06 این کار را زیر بار اجرا می‌کند. تغییر نسخه دیتابیس از این مسیر انجام نشود. برای تغییر Image منتشرشده، همه Deploymentها باید به Digest واقعی یک Build اشاره کنند؛ دستور publish صرفاً با حساب مجاز و Login موجود اجرا شود. هیچ Push یا انتشار در این مأموریت انجام نشده است.
+‏با حساب غیر root اجرا شود؛ فقط DBهای موقت تازه و پورت loopback خودش را استفاده می‌کند. هشت گروه شامل مشخص‌کردن دامنه UUID هستند؛ موفقیت گروه برخورد به معنی رفع یکتایی سراسری نیست. احراز هویت trust فقط در این آزمایش مصنوعی است.
 
-## ‏بازتولید آزمایش محلی PostgreSQL
-
-‏PostgreSQL 17 server/client شامل initdb، pg_ctl، pg_basebackup و مسیر share متناظر لازم است. با کاربر غیر root اجرا کنید. همه DBها در پوشه موقت تازه ساخته می‌شوند، فقط روی loopback گوش می‌دهند و پایان تست خاموش می‌شوند. احراز هویت trust صرفاً برای این آزمایش ایزوله است؛ برای استقرار واقعی استفاده نشود.
-
-```bash
-PG_BIN=/usr/lib/postgresql/17/bin \
-PG_SHARE=/usr/share/postgresql/17 \
-python3 scripts/assignment3/local_lab.py
-```
-
-‏هویت کاربر DB آزمایش agent است و initdb آن را صریحاً می‌سازد. این مسیر به Minikube، Docker یا DB موجود وابسته نیست. خروجی `evidence/w1/local-postgres/results.json` هفت گروه آزمون مستقل دارد؛ هیچ‌یک نتیجه Kubernetes نیست.
-
-## ‏Client خط فرمان
-
-‏فرمان‌های `python -m client.main --server http://127.0.0.1:18081 deposit A0001 1` و `transfer A0001 A1001 1` شناسه را قبل از ارسال چاپ می‌کنند. برای Retry گزینه `--transaction-id UUID` را با همان Payload بدهید. فرمان `status UUID` برای انتقال بین شاردی است. خروجی Load این CLI تشخیص مقدماتی است؛ مرجع پذیرش همچنان Runner دارای DB Oracle است.
+‏نشر GitHub/Docker Hub در Work انجام نشد. publish.sh فقط با مقصد مجاز IMAGE_REF و مسیر VERIFIED_EVIDENCE_DIR دارای هفت PASS_LIVE و Security موفق، همان Image ID ساخته و تست‌شده را Tag/Push می‌کند؛ Build دوباره ندارد. Login از جریان امن و موجود باشد؛ رمز یا توکن را در چت/ZIP نگذارید. پس از دریافت Digest واقعی، Manifest را با همان Digest رندر و استقرار را دوباره بررسی کنید. Git Push تنها پس از تعیین Remote و مجوز صریح انجام شود.

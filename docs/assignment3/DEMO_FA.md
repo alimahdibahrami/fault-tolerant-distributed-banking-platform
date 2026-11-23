@@ -1,16 +1,18 @@
-# ‏سناریوی ضبط دمو — حداکثر ۲۰ دقیقه
+# ‏دموی W2 — سقف ۲۰ دقیقه، ترتیب PDF رسمی
 
-‏ویدیو در این مأموریت ضبط نشده است. ابتدا راهنمای RUNBOOK را کامل اجرا، خوشه را آماده و هفت آزمایش را پیشاپیش اجرا کنید. هنگام ضبط آزمون تک‌مرحله‌ای و شاهد واقعی را نشان دهید؛ آماده‌سازی و انتظار نصب در ویدیو نباشد. ترتیب زیر مطابق صفحه چهار PDF رسمی است؛ بونوس‌ها حذف شده‌اند.
+‏ویدیویی در Work ضبط نشده است. این متن سناریوی ضبط است و نتیجه Live ادعا نمی‌کند. ابتدا `bash scripts/assignment3/run_w2.sh --keep-running` را روی محیط آزمایشی اجرا کنید. پس از موفقیت واقعی گیت‌ها، ضبط را شروع و انتظارهای طولانی را با برش صریح کوتاه کنید؛ نتیجه اجرای قبلی را به اجرای تازه نسبت ندهید.
 
-| زمان | نمایش | فرمان / شاهد |
+| بازه | نمایش | شاهد / فرمان |
 |---|---|---|
-| ۰:۰۰ تا ۲:۰۰ | Minikube، Pods، Serviceها، PVC و ورودی | `cluster.sh status`؛ توضیح دهید CNPG از Cluster CR به جای StatefulSet استفاده می‌کند؛ NodePort و Port Forward را نشان دهید |
-| ۲:۰۰ تا ۴:۰۰ | balance، deposit، withdraw، انتقال داخل و بین شارد | نمونه‌های RUNBOOK؛ UUID و پاسخ Status؛ حساب A0001 در A و A1001 در B |
-| ۴:۰۰ تا ۶:۰۰ | Replication واقعی | Primary و Standby مستقل، PVCها، `pg_stat_replication` و `pg_is_in_recovery()`؛ `remote_apply` و توقف نوشتن بدون Standby |
-| ۶:۰۰ تا ۱۰:۰۰ | خرابی App، DB و Coordinator | فرمان Runner با `--only E01`، سپس E02 و E04؛ UUID، Log recovery و Snapshot DB بعد از هر شکست؛ انتظار واقعی را در زمان‌بندی ضبط لحاظ کنید |
-| ۱۰:۰۰ تا ۱۴:۰۰ | Autoscaling واقعی زیر بار | E05؛ `kubectl get hpa -w`، `top pods`، افزایش خودکار Replica و معادله موجودی؛ اگر افزایش رخ نداد موفق اعلام نکنید |
-| ۱۴:۰۰ تا ۱۷:۰۰ | Update زیر بار و Rollback | E06؛ revision سالم، Readiness شکست‌خورده، undo و Snapshot موجودی |
-| ۱۷:۰۰ تا ۱۹:۰۰ | Retry و محدودیت امنیت | E07؛ یک Receipt برای هر UUID؛ اجرای security.py و نشان‌دادن دسترسی مجاز/غیرمجاز |
-| ۱۹:۰۰ تا ۲۰:۰۰ | جمع‌بندی شواهد | Summary واقعی، محدودیت‌های مشاهده‌شده و وضعیت Core؛ بدون ادعای بونوس |
+| ۰۰ تا ۰۲ | Minikube، Pods، Services، Cluster، PVC و StatefulSet | `cluster.sh status` و `kubectl --context banking-a3 -n banking-a3 get statefulsets`؛ CNPG StatefulSet ندارد، Cluster+Pod+PVC واقعی را نشان دهید |
+| ۰۲ تا ۰۴ | Balance، Deposit، Withdraw، انتقال داخل و بین شارد | فرمان‌های CLI در Runbook؛ UUID چاپ‌شده، مالک حساب، Status و Receipt واقعی |
+| ۰۴ تا ۰۶ | Replication Standby | pg_stat_replication، sync_state، Role و LSN؛ دو PVC مستقل هر شارد؛ هزینه توقف نوشتن بدون Standby |
+| ۰۶ تا ۱۰ | خرابی اپلیکیشن، Primary و Coordinator | E01، E02 و E04 به صورت تکی با خروجی تازه؛ قبل/بعد DB و UUID؛ دو Prepared و COMMIT پایدار در E02؛ Recovery خود موتور |
+| ۱۰ تا ۱۴ | HPA زیر بار واقعی | E05، `get hpa -w` و top pods، desired/current، زمان‌های درخواست مالی طی Scale-Up/Down؛ بدون تغییر دستی replicas |
+| ۱۴ تا ۱۷ | Rolling Update و Rollback | E06، revision یکتا، Event Readiness 404، undo در finally و Oracle حساب‌ها |
+| ۱۷ تا ۱۹ | Retry و امنیت | E07 با Client timeout و UUID ثابت، یک Receipt؛ Probe مثبت از Gateway و Timeout ممنوعه در security.py |
+| ۱۹ تا ۲۰ | نتیجه و محدودیت‌ها | Summary واقعی E01–E07 و SEC؛ وضعیت نشر/ویدیو مستقل؛ محدودیت دامنه UUID؛ بونوس‌ها نمایش داده نشوند |
 
-‏به دلیل طول متغیر recovery و HPA ممکن است نمایش زنده همه Runnerها از ۲۰ دقیقه عبور کند. در آن صورت تست‌ها را قبل ضبط اجرا کنید و در ویدیو فرمان تزریق، بخشی از مشاهده زنده و نتیجه کامل همان اجرا را نشان دهید؛ انتظار را با برش روشن و صادقانه کوتاه کنید. خروجی آزمون قبلی را نتیجه اجرای جدید معرفی نکنید. هیچ Secret، فایل env یا دستور get secret -o yaml ضبط نشود.
+‏برای ضبط تکی یک سناریو، Port Forward مرحله‌ای Runbook را در ترمینال دوم باز کنید و مثلاً `python scripts/assignment3/experiments.py --only E02` را اجرا کنید. خروجی به مسیر تازه می‌رود. اجرای همان E02 ممکن است چند دقیقه زمان ببرد؛ زمان انتظار واقعی را حفظ یا آشکارا برش دهید.
+
+‏هیچ Secret، kubeconfig، فایل env، Token یا Docker auth ضبط نشود. اگر Live test شکست خورد، شکست و علت را نشان دهید و نتیجه را PASS معرفی نکنید. Preparedها، Journal یا موجودی‌ها برای زیباترشدن دمو دست‌کاری نشوند.
