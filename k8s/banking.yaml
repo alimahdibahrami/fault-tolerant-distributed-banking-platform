@@ -235,7 +235,7 @@ spec:
           type: RuntimeDefault
       containers:
       - name: app
-        image: banking-a3:w1
+        image: banking-a3:w2
         imagePullPolicy: IfNotPresent
         command:
         - python
@@ -463,7 +463,7 @@ spec:
           type: RuntimeDefault
       containers:
       - name: app
-        image: banking-a3:w1
+        image: banking-a3:w2
         imagePullPolicy: IfNotPresent
         command:
         - python
@@ -700,7 +700,7 @@ spec:
           type: RuntimeDefault
       containers:
       - name: app
-        image: banking-a3:w1
+        image: banking-a3:w2
         imagePullPolicy: IfNotPresent
         command:
         - python
@@ -830,7 +830,7 @@ spec:
           type: RuntimeDefault
       containers:
       - name: app
-        image: banking-a3:w1
+        image: banking-a3:w2
         imagePullPolicy: IfNotPresent
         command:
         - python

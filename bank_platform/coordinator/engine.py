@@ -9,6 +9,7 @@ import asyncio
 import logging
 import os
 import sqlite3
+import signal
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -219,6 +220,11 @@ class CoordinatorEngine:
         The Gateway never provides an API to arm this marker. A privileged
         operator must put an exact UUID marker in the coordinator state volume.
         """
+        pause = Path(self.journal.path).parent / 'faults' / f'{txid}.{gate}.pause'
+        if pause.is_file():
+            pause.unlink()
+            LOGGER.error('coordinator.fault_paused txid=%s gate=%s',txid,gate)
+            os.kill(os.getpid(),signal.SIGSTOP)
         marker = Path(self.journal.path).parent / 'faults' / f'{txid}.{gate}'
         if marker.is_file():
             marker.unlink()  # consume before process exit; survives restarts

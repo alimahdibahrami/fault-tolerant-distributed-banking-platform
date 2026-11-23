@@ -3,7 +3,7 @@
 Not Kubernetes evidence. Needs PG_BIN and PG_SHARE (matching server build).
 """
 from __future__ import annotations
-import asyncio, concurrent.futures, json, os, socket, subprocess, sys, tempfile, time
+import asyncio, concurrent.futures, json, os, socket, subprocess, sys, tempfile, time, signal
 from pathlib import Path
 from uuid import uuid4
 import httpx, psycopg
@@ -14,7 +14,10 @@ from bank_platform.common.validation import BankingError
 from bank_platform.coordinator.engine import DecisionJournal,CoordinatorEngine
 from bank_platform.common.shard_map import load_shard_map
 ROOT=Path(__file__).resolve().parents[2]
-OUT=ROOT/'evidence/w1/local-postgres';OUT.mkdir(parents=True,exist_ok=True)
+import argparse
+parser=argparse.ArgumentParser();parser.add_argument('--output');args=parser.parse_args()
+OUT=ROOT/(args.output or ('evidence/local-postgres-'+str(uuid4())));OUT.mkdir(parents=True,exist_ok=True)
+if (OUT/'results.json').exists():raise SystemExit('Refusing to overwrite results; choose a fresh --output path')
 BIN=Path(os.environ['PG_BIN']); SHARE=Path(os.environ['PG_SHARE'])
 lab=Path(tempfile.mkdtemp(prefix='banking-a3-'))
 servers=[];results=[]
@@ -37,7 +40,7 @@ def start(directory,p):
  command([BIN/'pg_ctl','-D',directory,'-l',str(directory)+'.log','-o',f"-p {p} -h 127.0.0.1 -k ''",'-w','start']);servers.append(directory)
 
 def check(name,fn):
- t=time.monotonic();evidence=fn();results.append({'test':name,'status':'PASS','seconds':round(time.monotonic()-t,3),'evidence':evidence});print(name,'PASS',flush=True)
+ t=time.monotonic();evidence=fn();results.append({'test':name,'status':'PASS_LOCAL','seconds':round(time.monotonic()-t,3),'evidence':evidence});print(name,'PASS_LOCAL',flush=True)
 
 def snapshot(stores):
  return {s:{'accounts':sql(v.config.port,'SELECT account_id,balance FROM accounts WHERE account_id IN (\'A0001\',\'A0002\',\'A1001\') ORDER BY account_id'), 'total':sql(v.config.port,'SELECT sum(balance) FROM accounts')[0][0], 'prepared':sql(v.config.port,'SELECT gid FROM pg_prepared_xacts'), 'local_receipts':sql(v.config.port,'SELECT count(*) FROM local_operation_receipts')[0][0]} for s,v in stores.items()}
@@ -195,25 +198,83 @@ try:
   assert after['A']['total']+after['B']['total']==before['A']['total']+before['B']['total']+2
   return {'transport':'ASGI in-process; real PostgreSQL','before':before,'after':after}
  check('gateway_shards_coordinator_real_db_http_contract',lambda:asyncio.run(http_contract()))
+ async def namespace_contract():
+  # Characterization, not a claim that global UUID uniqueness has been fixed.
+  tx=str(uuid4());before=snapshot(stores)
+  for shard,account in [('A','A0020'),('B','A1020')]:
+   body={'action':'deposit','account':account,'amount':1,'transaction_id':tx}
+   a=stores[shard].idempotent_operation(body)
+   assert stores[shard].idempotent_operation(body)==a
+  parts={s:Pg2pcParticipant(v) for s,v in stores.items()}
+  def handler(req):
+   shard='A' if req.url.host.startswith('bank_a') else 'B'
+   if req.url.path=='/ready':return httpx.Response(200,json={'shard':shard,'storage_ready':True})
+   body=json.loads(req.content)
+   state=parts[shard].prepare(**body) if req.url.path.endswith('prepare') else parts[shard].finalize(body['transaction_id'],body['decision'])
+   return httpx.Response(200,json={'status':state})
+  async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+   j=DecisionJournal(str(lab/'coordinator.sqlite3'));j.initialize()
+   engine=CoordinatorEngine(j,load_shard_map(ROOT/'config/shard_map.json'),client)
+   body={'action':'transfer','from_account':'A0020','to_account':'A1020','amount':1,'transaction_id':tx}
+   code,state=await engine.transfer(body);assert code==200 and state['status']=='COMMITTED'
+   again=await engine.transfer(body);assert again[0]==200
+  after=snapshot(stores)
+  assert sum(v['total'] for v in after.values())==sum(v['total'] for v in before.values())+2
+  return {'global_uniqueness_enforced':False,'same_uuid_accepted_in_distinct_domains':['local-A','local-B','coordinator'],
+    'retry_in_each_domain_exactly_once':True,'transaction_id':tx,'before':before,'after':after}
+ check('uuid_domain_collision_characterization',lambda:asyncio.run(namespace_contract()))
  def failover():
-  primary,standby,p,q=pairs['A'];store=stores['A'];part=Pg2pcParticipant(store)
-  before=store.read_account('A0001');tx=str(uuid4());part.prepare(transaction_id=tx,account='A0001',role='debit',amount=4)
-  pre=sql(p,'SELECT gid FROM pg_prepared_xacts');replication=sql(p,'SELECT application_name,state,sync_state FROM pg_stat_replication')
-  acknowledged=sql(p,'SELECT transaction_id::text FROM local_operation_receipts ORDER BY transaction_id')
-  # Kill actual PostgreSQL process tree via pg_ctl immediate (no SQL repair).
-  command([BIN/'pg_ctl','-D',primary,'-m','immediate','-w','stop'])
-  command([BIN/'pg_ctl','-D',standby,'-w','promote'])
-  # Writes deliberately fail closed until a synchronous standby is restored.
-  command([BIN/'pg_basebackup','-h','127.0.0.1','-p',q,'-U','agent','-D',lab/'A-rebuilt','-R','-X','stream','-c','fast'])
-  rebuilt=lab/'A-rebuilt';r=port()
-  with (rebuilt/'postgresql.auto.conf').open('a') as f:f.write(f"\nprimary_conninfo='host=127.0.0.1 port={q} user=agent application_name=standby'\n")
-  start(rebuilt,r)
-  stores['A']=PostgresAccountStore('A',DbConfig('127.0.0.1','bank','agent','ephemeral-test',q))
-  new=stores['A'];assert sql(q,'SELECT pg_is_in_recovery()')==[(False,)]
-  assert sql(q,'SELECT transaction_id::text FROM local_operation_receipts ORDER BY transaction_id')==acknowledged
-  assert sql(q,'SELECT gid FROM pg_prepared_xacts')==pre
-  Pg2pcParticipant(new).finalize(tx,'COMMIT');assert new.read_account('A0001')==before-4
-  return {'replication_before':replication,'prepared_preserved':pre,'old_primary_stopped':not (primary/'postmaster.pid').exists(),'new_primary_port':q,'acknowledged_receipts':len(acknowledged),'snapshot':snapshot(stores)}
+  primary,standby,p,q=pairs['A'];beforea=stores['A'].read_account('A0001');beforeb=stores['B'].read_account('A1001')
+  tx=str(uuid4());body={'action':'transfer','from_account':'A0001','to_account':'A1001','amount':4,'transaction_id':tx}
+  marker=lab/'faults'/f'{tx}.after-durable-commit.pause';marker.parent.mkdir(exist_ok=True);marker.touch()
+  spec={'lab':str(lab),'ports':{s:v.config.port for s,v in stores.items()},'body':body}
+  with (OUT/'paused-coordinator.log').open('w') as log:
+   child=subprocess.Popen([sys.executable,str(ROOT/'scripts/assignment3/local_crash_child.py')],stdin=subprocess.PIPE,stdout=log,stderr=log,text=True)
+   try:
+    child.stdin.write(json.dumps(spec));child.stdin.close()
+    deadline=time.monotonic()+15;stopped=False
+    while time.monotonic()<deadline:
+     pid,seen=os.waitpid(child.pid,os.WUNTRACED|os.WNOHANG)
+     if pid:
+      assert os.WIFSTOPPED(seen),'Coordinator exited before pause';stopped=True;break
+     time.sleep(.02)
+    assert stopped,'Real SIGSTOP was not observed'
+    j=DecisionJournal(str(lab/'coordinator.sqlite3'));assert j.get(tx)['state']=='COMMIT'
+    pre={s:sql(v.config.port,'SELECT gid FROM pg_prepared_xacts') for s,v in stores.items()}
+    assert all(pre.values()),'Both participants must be prepared'
+    replication=sql(p,'SELECT application_name,state,sync_state FROM pg_stat_replication')
+    acknowledged=sql(p,'SELECT transaction_id::text,payload,result,error_code FROM local_operation_receipts ORDER BY transaction_id')
+    command([BIN/'pg_ctl','-D',primary,'-m','immediate','-w','stop'])
+    command([BIN/'pg_ctl','-D',standby,'-w','promote'])
+    command([BIN/'pg_basebackup','-h','127.0.0.1','-p',q,'-U','agent','-D',lab/'A-rebuilt','-R','-X','stream','-c','fast'])
+    rebuilt=lab/'A-rebuilt';r=port()
+    with (rebuilt/'postgresql.auto.conf').open('a') as f:f.write(f"\nprimary_conninfo='host=127.0.0.1 port={q} user=agent application_name=standby'\n")
+    start(rebuilt,r)
+    stores['A']=PostgresAccountStore('A',DbConfig('127.0.0.1','bank','agent','ephemeral-test',q))
+    assert sql(q,'SELECT pg_is_in_recovery()')==[(False,)]
+    assert sql(q,'SELECT transaction_id::text,payload,result,error_code FROM local_operation_receipts ORDER BY transaction_id')==acknowledged
+    assert sql(q,'SELECT gid FROM pg_prepared_xacts')==pre['A']
+   finally:
+    if child.poll() is None:os.kill(child.pid,signal.SIGCONT)
+   child.wait(timeout=20);assert child.returncode==0
+  async def recover():
+   parts={s:Pg2pcParticipant(v) for s,v in stores.items()}
+   def handler(req):
+    shard='A' if req.url.host.startswith('bank_a') else 'B'
+    if req.url.path=='/ready':return httpx.Response(200,json={'shard':shard,'storage_ready':True})
+    request=json.loads(req.content);state=parts[shard].finalize(request['transaction_id'],request['decision'])
+    return httpx.Response(200,json={'status':state})
+   async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+    engine=CoordinatorEngine(j,load_shard_map(ROOT/'config/shard_map.json'),client)
+    await engine.recover_once(startup=True);await engine.recover_once(startup=True)
+    state=engine.public_state(j.get(tx));assert state['status']=='COMMITTED'
+    return state
+  state=asyncio.run(recover())
+  assert stores['A'].read_account('A0001')==beforea-4 and stores['B'].read_account('A1001')==beforeb+4
+  assert not any(sql(v.config.port,'SELECT gid FROM pg_prepared_xacts') for v in stores.values())
+  return {'coordinator_really_stopped':stopped,'durable_decision_before_failure':'COMMIT','transaction':state,
+    'replication_before':replication,'prepared_preserved':pre,'old_primary_stopped':not (primary/'postmaster.pid').exists(),
+    'acknowledged_receipts':len(acknowledged),'snapshot':snapshot(stores)}
  check('sync_replication_fenced_promotion_prepared_recovery',failover)
 except (Exception, KeyboardInterrupt) as e:
  import traceback

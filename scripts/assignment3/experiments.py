@@ -4,16 +4,24 @@ The runner never marks a scenario PASS without DB and Kubernetes assertions.
 Outputs contain transaction IDs and balances of test fixtures, never credentials.
 """
 from __future__ import annotations
-import argparse,concurrent.futures,json,os,shutil,subprocess,sys,time,traceback
+import argparse,concurrent.futures,json,os,shutil,subprocess,sys,time,traceback,threading
+from datetime import datetime,timezone
 from pathlib import Path
 from uuid import uuid4
 import httpx
 ROOT=Path(__file__).resolve().parents[2]
 K=['kubectl','--context','banking-a3','-n','banking-a3']
-p=argparse.ArgumentParser();p.add_argument('--only',choices=[f'E{i:02}' for i in range(1,8)]);p.add_argument('--url',default='http://127.0.0.1:18081');p.add_argument('--output',default='evidence/assignment3');args=p.parse_args()
-OUT=ROOT/args.output;OUT.mkdir(parents=True,exist_ok=True)
+def parse_args():
+ p=argparse.ArgumentParser()
+ p.add_argument('--only',choices=[f'E{i:02}' for i in range(1,8)])
+ p.add_argument('--url',default='http://127.0.0.1:18081')
+ p.add_argument('--output')
+ return p.parse_args()
+args=None
+OUT=None
+
 EVENTS=[]
-def k(*cmd,timeout=120,check=True):
+def k(*cmd,timeout=360,check=True):
  r=subprocess.run(K+list(cmd),capture_output=True,text=True,timeout=timeout)
  EVENTS.append({'command':K+list(cmd),'returncode':r.returncode,'stdout':r.stdout,'stderr':r.stderr})
  if check and r.returncode:raise RuntimeError(r.stderr or r.stdout)
@@ -51,16 +59,63 @@ def db_snapshot():
 
 def total(snap):return sum(v['total'] for v in snap.values())
 def amounts(snap):return {a:b for v in snap.values() for a,b in json.loads(v['accounts']).items()}
+
+def cross(body):
+ return body['action']=='transfer' and (body['from_account']<='A1000')!=(body['to_account']<='A1000')
+
+def verify_financial(before,after,commands,outcomes):
+ expected=amounts(before)
+ assert len(commands)==len(outcomes)
+ for b,outcome in zip(commands,outcomes):
+  if cross(b):
+   assert outcome.get('status') in ('COMMITTED','ABORTED'),outcome
+   if outcome['status']=='ABORTED':continue
+  if b['action']=='transfer':expected[b['from_account']]-=b['amount'];expected[b['to_account']]+=b['amount']
+  else:expected[b['account']]+=b['amount']*(1 if b['action']=='deposit' else -1)
+ assert amounts(after)==expected,'Per-account DB oracle differs'
+ assert all(not json.loads(v['prepared']) and not v['invalid'] for v in after.values())
+ # Every prior receipt must survive byte-for-byte, not just its UUID.
+ for shard in before:
+  for table in ('local_receipts','commits'):
+   old={x['transaction_id']:x for x in json.loads(before[shard][table])}
+   new={x['transaction_id']:x for x in json.loads(after[shard][table])}
+   assert all(new.get(tx)==row for tx,row in old.items()),f'Lost/changed {shard} {table}'
+ for b,outcome in zip(commands,outcomes):
+  tx=b['transaction_id']
+  if cross(b):
+   for account,role in [(b['from_account'],'debit'),(b['to_account'],'credit')]:
+    shard='a' if account<='A1000' else 'b'
+    matches=[x for x in json.loads(after[shard]['commits']) if x['transaction_id']==tx]
+    if outcome['status']=='COMMITTED':
+     assert len(matches)==1 and matches[0]['account_id']==account and matches[0]['role']==role and matches[0]['amount']==b['amount']
+    else:assert not matches,'ABORTED transaction has committed leg'
+  else:
+   account=b.get('account',b.get('from_account'));shard='a' if account<='A1000' else 'b'
+   matches=[x for x in json.loads(after[shard]['local_receipts']) if x['transaction_id']==tx]
+   assert len(matches)==1 and matches[0]['error_code'] is None,'Missing/duplicate local receipt'
+   assert json.loads(matches[0]['payload'])=={k:v for k,v in b.items() if k!='transaction_id'},'Receipt payload differs'
+ return expected
+
 def status(tx):
  r=httpx.get(args.url+'/api/v1/transactions/'+tx,timeout=10,trust_env=False);r.raise_for_status();return r.json()
 def operation(body):
- # Every retry uses the same UUID. Responses alone never determine the DB oracle.
- for _ in range(90):
+ deadline=time.monotonic()+480
+ attempts=[]
+ while time.monotonic()<deadline:
+  started=time.monotonic()
   try:
    r=httpx.post(args.url+'/api/v1/operations',json=body,timeout=25,trust_env=False)
-   if r.status_code==200:return r.json()
+   attempts.append({'http':r.status_code,'seconds':time.monotonic()-started})
+   if r.status_code==200:
+    result=r.json()
+    if cross(body):assert result.get('status')=='COMMITTED',result
+    return {**result,'_attempts':attempts}
+   if r.status_code==409 and cross(body):
+    result=status(body['transaction_id'])
+    if result.get('status')=='ABORTED':return {**result,'_attempts':attempts}
    if r.status_code in (400,404,409):raise AssertionError((r.status_code,r.text))
-  except (httpx.TimeoutException,httpx.NetworkError):pass
+  except (httpx.TimeoutException,httpx.NetworkError):
+   attempts.append({'http':'uncertain','seconds':time.monotonic()-started})
   time.sleep(1)
  raise AssertionError('operation never resolved '+body['transaction_id'])
 
@@ -75,75 +130,116 @@ def load(count=40,workers=8,mixed=False):
   commands.append(b)
  before=db_snapshot();t=time.monotonic()
  with concurrent.futures.ThreadPoolExecutor(workers) as ex:outcomes=list(ex.map(operation,commands))
- after=db_snapshot();expected=amounts(before)
- for b in commands:
-  if b['action']=='transfer':expected[b['from_account']]-=b['amount'];expected[b['to_account']]+=b['amount']
-  else:expected[b['account']]+=b['amount']*(1 if b['action']=='deposit' else -1)
- assert amounts(after)==expected,'per-account DB oracle differs'
- for b in commands:
-  if b['action']=='transfer' and b['to_account']=='A1001':assert status(b['transaction_id'])['status']=='COMMITTED'
- assert all(not json.loads(v['prepared']) and not v['invalid'] for v in after.values())
+ after=db_snapshot();verify_financial(before,after,commands,outcomes)
+ for b,outcome in zip(commands,outcomes):
+  if cross(b):assert status(b['transaction_id'])['status']==outcome['status']
  return {'commands':commands,'outcomes':outcomes,'before':before,'after':after,'seconds':time.monotonic()-t}
 
 def background(action,mixed=False):
- import threading
- stop=threading.Event();commands=[];responses=[]
+ stop=threading.Event();commands=[];responses=[];spans=[]
  before=db_snapshot()
  def traffic():
-  # Sustained financial writes before, during and after the injected change.
-  # Alternating same-shard transfers avoid draining a fixture during long rollout.
-  for i in range(600):
-   b={'action':'transfer','from_account':'A0010' if i%2==0 else 'A0011',
-      'to_account':'A0011' if i%2==0 else 'A0010','amount':1,'transaction_id':str(uuid4())}
-   commands.append(b);responses.append(operation(b))
-   time.sleep(.1)
-   if stop.is_set() and len(commands)>=20:break
+  i=0
+  while not stop.is_set() or i<20:
+   # Exercise both shards and real 2PC, alternating direction to preserve funds.
+   source,target=[('A0010','A0011'),('A1010','A1011'),('A0012','A1012'),('A1012','A0012')][i%4]
+   b={'action':'transfer','from_account':source,'to_account':target,'amount':1,'transaction_id':str(uuid4())}
+   commands.append(b);started=time.monotonic();responses.append(operation(b))
+   spans.append({'transaction_id':b['transaction_id'],'start':started,'end':time.monotonic(),'status':responses[-1].get('status','LOCAL_COMMITTED')})
+   time.sleep(.1);i+=1
  with concurrent.futures.ThreadPoolExecutor(1) as ex:
   future=ex.submit(traffic);time.sleep(1)
   assert not future.done(),'financial workload ended before injection'
+  injection_start=time.monotonic()
   try:injection=action()
-  finally:stop.set()
+  finally:injection_end=time.monotonic();stop.set()
   future.result()
- after=db_snapshot();expected=amounts(before)
- for b in commands:expected[b['from_account']]-=1;expected[b['to_account']]+=1
- assert amounts(after)==expected,'per-account financial oracle failed'
- return {'injection':injection,'workload':{'commands':commands,'responses':responses,'before':before,'after':after}}
+ after=db_snapshot()
+ if isinstance(injection,dict) and 'transaction' in injection:
+  commands.append(injection['transaction']);responses.append(injection['outcome'])
+ verify_financial(before,after,commands,responses)
+ return {'injection':injection,'injection_window':[injection_start,injection_end],
+   'workload':{'commands':commands,'responses':responses,'spans':spans,'before':before,'after':after}}
 
 def e01():
  def kill():
   old=pods('app=shard-a');assert len(old)>=2
   victim=old[0]['metadata']['name'];k('delete','pod',victim,'--wait=false')
+  reads=[]
+  def healthy_read():
+   try:
+    r=httpx.get(args.url+'/api/v1/accounts/A0010/balance',timeout=2,trust_env=False)
+    reads.append({'time':time.monotonic(),'http':r.status_code})
+    return r.json() if r.status_code==200 else None
+   except httpx.HTTPError as e:
+    reads.append({'time':time.monotonic(),'error':type(e).__name__});return None
+  reply=wait(healthy_read,10)
+  assert reply['shard']=='A' and reply['account']=='A0010'
+
+  endpoints=k('get','endpointslices','-l','kubernetes.io/service-name=shard-a','-o','json')
   k('rollout','status','deployment/shard-a','--timeout=180s')
   assert victim not in [p['metadata']['name'] for p in pods('app=shard-a') if p['metadata'].get('deletionTimestamp') is None]
-  return {'deleted':victim,'pods_after':k('get','pods','-l','app=shard-a','-o','wide')}
+  return {'deleted':victim,'healthy_read':reply,'read_attempts':reads,'endpoints_during_recovery':json.loads(endpoints),'pods_after':k('get','pods','-l','app=shard-a','-o','wide')}
  return background(kill)
 
+def role_sample(shard):
+ records=[]
+ for pod in pods('cnpg.io/cluster=db-'+shard):
+  name=pod['metadata']['name']
+  raw=k('exec',name,'-c','postgres','--','psql','-X','-At','-d','postgres','-c',
+    "SELECT json_build_object('recovery',pg_is_in_recovery(),'lsn',CASE WHEN pg_is_in_recovery() THEN pg_last_wal_replay_lsn() ELSE pg_current_wal_lsn() END)",timeout=8,check=False)
+  try:state=json.loads(raw)
+  except ValueError:state={'unreachable':True}
+  records.append({'pod':name,'uid':pod['metadata']['uid'],**state})
+ assert sum(x.get('recovery') is False for x in records)<=1,'Multiple observed writable DBs'
+ return {'time':time.monotonic(),'roles':records}
+
 def e02():
- # Require node healthy and one-node profile. Never force deletion or promote manually.
  nodes=json.loads(k('get','nodes','-o','json'))['items'];assert len(nodes)==1
  assert any(c['type']=='Ready' and c['status']=='True' for c in nodes[0]['status']['conditions'])
- before=db_snapshot();old=dbpod('a');timeline=[]
- def kill():
-  # Delete the actual primary on a confirmed healthy single-node lab; no force deletion.
-  k('delete','pod',old,'--grace-period=1','--wait=false')
-  new=wait(lambda: (x if (x:=dbpod('a'))!=old else None),300)
-  k('wait','--for=condition=Ready','cluster/db-a','--timeout=300s')
-  writers=[]
-  for pod in pods('cnpg.io/cluster=db-a'):
-   name=pod['metadata']['name']
-   response=k('exec',name,'-c','postgres','--','psql','-X','-At','-d','postgres','-c','SELECT pg_is_in_recovery()',check=False)
-   if response.strip()=='f':writers.append(name)
-  assert writers==[new],writers
-  # Check at least one synchronized standby is restored.
-  assert int(sql('a',"SELECT count(*) FROM pg_stat_replication WHERE sync_state IN ('sync','quorum')"))>=1
-  return {'old_primary':old,'new_primary':new,'writable_instances':writers}
- out=background(kill)
- after=db_snapshot()
- # The background oracle checks all pre-failure receipts through exact account values.
- for s in ['a','b']:
-  prior={x['transaction_id'] for x in json.loads(before[s]['local_receipts'])}
-  assert prior <= {x['transaction_id'] for x in json.loads(after[s]['local_receipts'])}
- return {'snapshot_before':before,**out,'snapshot_after':after}
+ records=[]
+ for shard in ['a','b']:
+  old=dbpod(shard);old_uid=next(p['metadata']['uid'] for p in pods('cnpg.io/cluster=db-'+shard) if p['metadata']['name']==old)
+  timeline=[role_sample(shard)];stopping=threading.Event()
+  def monitor():
+   while not stopping.wait(.5):timeline.append(role_sample(shard))
+  def kill():
+   # Quiesce at a durable COMMIT via the inherited operator-only fault marker.
+   # Liveness may restart the paused process; the journal still owns the decision.
+   body=transfer();tx=body['transaction_id']
+   marker='/app/state/faults/'+tx+'.after-durable-commit.pause'
+   k('exec','deployment/coordinator','--','python','-c',f"from pathlib import Path; p=Path('{marker}');p.parent.mkdir(exist_ok=True);p.touch()")
+   with concurrent.futures.ThreadPoolExecutor(2) as ex:
+    pending=ex.submit(operation,body);sample=None
+    try:
+     # Both participants must really be prepared before injecting DB failure.
+     gid='bank_'+tx.replace('-','')+'_'+shard
+     wait(lambda:gid in json.loads(sql(shard,"SELECT coalesce(json_agg(gid),'[]') FROM pg_prepared_xacts")),30)
+     prepared={s:sql(s,"SELECT coalesce(json_agg(gid),'[]') FROM pg_prepared_xacts") for s in ['a','b']}
+     for s in ['a','b']:assert 'bank_'+tx.replace('-','')+'_'+s in json.loads(prepared[s])
+     journal=k('exec','deployment/coordinator','--','python','-c',
+       f"import sqlite3; c=sqlite3.connect('file:/app/state/coordinator.sqlite3?mode=ro',uri=True); print(c.execute('SELECT state FROM transactions WHERE transaction_id=?',('{tx}',)).fetchone()[0])")
+     assert journal.strip()=='COMMIT','DB failure must follow a durable 2PC COMMIT'
+
+     sample=ex.submit(monitor)
+     k('delete','pod',old,'--grace-period=1','--wait=false')
+     new=wait(lambda:(x if (x:=dbpod(shard))!=old else None),300)
+     k('wait','--for=condition=Ready','cluster/db-'+shard,'--timeout=300s')
+    finally:
+     k('exec','deployment/coordinator','--','python','-c','import os,signal;os.kill(1,signal.SIGCONT)',check=False)
+     stopping.set()
+    if sample is not None:sample.result()
+    outcome=pending.result()
+   assert outcome['status']=='COMMITTED';assert status(tx)['status']=='COMMITTED'
+   current=role_sample(shard);timeline.append(current)
+   assert [x['pod'] for x in current['roles'] if x.get('recovery') is False]==[new]
+   assert all(not x.get('unreachable') for x in current['roles']),'Role of recovered instances unknown'
+   assert int(sql(shard,"SELECT count(*) FROM pg_stat_replication WHERE state='streaming' AND sync_state IN ('sync','quorum')"))>=1
+   assert old_uid not in [p['metadata']['uid'] for p in pods('cnpg.io/cluster=db-'+shard)]
+   return {'old_primary':old,'old_uid':old_uid,'new_primary':new,'prepared_at_injection':prepared,
+     'transaction':body,'outcome':outcome,'role_samples':timeline}
+  records.append(background(kill))
+ return records
 
 def e03():return load(80,12,True)
 
@@ -173,70 +269,91 @@ def e04():
  return records
 
 def e05():
- before=db_snapshot();baseline=len(pods('app=shard-a'));samples=[]
- # Run real bank operations while extra read traffic drives CPU utilization.
- stop=time.monotonic()+240
+ baseline=len(pods('app=shard-a'));samples=[]
+ stop=threading.Event();counts=[]
  def hammer():
-  count=0
+  from collections import Counter
+  counter=Counter();started=time.monotonic()
   with httpx.Client(timeout=5,trust_env=False) as c:
-   while time.monotonic()<stop:
-    try:c.get(args.url+'/api/v1/accounts/A0001/balance');count+=1
-    except httpx.HTTPError:pass
-  return count
- with concurrent.futures.ThreadPoolExecutor(33) as ex:
-  jobs=[ex.submit(hammer) for _ in range(32)];bank=ex.submit(load,80,8,True)
-  observed=False
-  for _ in range(110):
-   hpa=json.loads(k('get','hpa','shard-a','-o','json'));samples.append(hpa)
-   if hpa.get('status',{}).get('currentReplicas',0)>baseline:observed=True;break
-   time.sleep(2)
-  stop=time.monotonic();counts=[j.result() for j in jobs];financial=bank.result()
- assert observed,'HPA never increased shard-a replicas under real load'
- wait(lambda:len(pods('app=shard-a'))==2,360)
- after=db_snapshot();assert amounts(after)==amounts(financial['after'])
- return {'baseline':baseline,'samples':samples,'read_requests':sum(counts),'financial':financial,'after_scale_down':after}
+   while not stop.is_set():
+    try:counter[str(c.get(args.url+'/api/v1/accounts/A0001/balance').status_code)]+=1
+    except httpx.HTTPError:counter['network_error']+=1
+  return {'statuses':dict(counter),'seconds':time.monotonic()-started}
+ def scale():
+  with concurrent.futures.ThreadPoolExecutor(32) as ex:
+   jobs=[ex.submit(hammer) for _ in range(32)]
+   try:
+    def scaled():
+     hpa=json.loads(k('get','hpa','shard-a','-o','json'))
+     deployment=json.loads(k('get','deployment','shard-a','-o','json'))
+     samples.append({'time':time.monotonic(),'hpa':hpa,'deployment_status':deployment.get('status')})
+     return (hpa.get('status',{}).get('currentReplicas',0)>baseline and deployment.get('status',{}).get('availableReplicas',0)>baseline)
+    wait(scaled,240)
+    metrics=k('top','pods',check=False)
+   finally:
+    stop.set();counts.extend(j.result() for j in jobs)
+  wait(lambda:len([p for p in pods('app=shard-a') if not p['metadata'].get('deletionTimestamp')])==2,360)
+  return {'baseline':baseline,'scale_samples':samples,'read_load':counts,'top_pods':metrics,'scale_down':json.loads(k('get','hpa','shard-a','-o','json'))}
+ return background(scale,True)
 
 def e06():
  def update():
-  # Change pod template to deploy a new application revision under load.
-  k('set','env','deployment/shard-a','BANK_RELEASE=w1-rollout')
+  original=json.loads(k('get','deployment','shard-a','-o','json'))
+  release='w2-'+uuid4().hex[:12]
+  k('set','env','deployment/shard-a','BANK_RELEASE='+release)
   k('rollout','status','deployment/shard-a','--timeout=180s')
   good=json.loads(k('get','deployment','shard-a','-o','json'))
-  image=good['spec']['template']['spec']['containers'][0]['image']
-  # Failed version is executable, but fails readiness: simulate broken /ready path.
+  assert good['metadata']['generation']>original['metadata']['generation']
   patch={'spec':{'template':{'spec':{'containers':[{'name':'app','readinessProbe':{'httpGet':{'path':'/nonexistent','port':8000}}}]}}}}
-  k('patch','deployment','shard-a','--type=strategic','-p',json.dumps(patch))
-  time.sleep(15)
-  assert any(not all(c.get('ready',False) for c in p.get('status',{}).get('containerStatuses',[])) for p in pods('app=shard-a')), 'Broken revision never observed'
-  bad=k('get','deployment','shard-a','-o','json')
-  k('rollout','undo','deployment/shard-a')
-  k('rollout','status','deployment/shard-a','--timeout=180s')
-  assert json.loads(k('get','deployment','shard-a','-o','json'))['spec']['template']['spec']['containers'][0]['readinessProbe']['httpGet']['path']=='/ready'
-  return {'updated':good,'failed_revision':json.loads(bad),'rollback':k('get','deployment','shard-a','-o','json')}
+  patched=False
+  try:
+   k('patch','deployment','shard-a','--type=strategic','-p',json.dumps(patch));patched=True
+   def broken():
+    d=json.loads(k('get','deployment','shard-a','-o','json'))
+    return d if 0<d.get('status',{}).get('updatedReplicas',0)<d['spec']['replicas'] and d.get('status',{}).get('availableReplicas',0)>=d['spec']['replicas'] else None
+   bad=wait(broken,90)
+   def readiness_failed():
+    for pod in pods('app=shard-a'):
+     spec=pod['spec']['containers'][0]
+     if spec.get('readinessProbe',{}).get('httpGet',{}).get('path')!='/nonexistent':continue
+     events=json.loads(k('get','events','--field-selector','involvedObject.name='+pod['metadata']['name'],'-o','json'))
+     if any(e.get('reason')=='Unhealthy' and '404' in e.get('message','') for e in events['items']):
+      return {'pod':pod['metadata']['name'],'events':events}
+    return None
+   bad['readiness_failure_evidence']=wait(readiness_failed,90)
+  finally:
+   if patched:
+    k('rollout','undo','deployment/shard-a')
+    k('rollout','status','deployment/shard-a','--timeout=180s')
+  rollback=json.loads(k('get','deployment','shard-a','-o','json'))
+  assert rollback['spec']['template']['spec']['containers'][0]['readinessProbe']['httpGet']['path']=='/ready'
+  return {'release':release,'original_generation':original['metadata']['generation'],'updated':good,'failed_revision':bad,'rollback':rollback}
  return background(update,True)
 
 def e07():
  before=db_snapshot();commands=[{'action':'deposit','account':'A0002','amount':3,'transaction_id':str(uuid4())}, {'action':'withdraw','account':'A0002','amount':2,'transaction_id':str(uuid4())}, {'action':'transfer','from_account':'A0002','to_account':'A0003','amount':1,'transaction_id':str(uuid4())},transfer()]
- for b in commands:
-  # Real caller deadline expires while the first HTTP operation remains in flight.
+ outcomes=[];timeouts=[];conflicts=[]
+ for body in commands:
   with concurrent.futures.ThreadPoolExecutor(12) as ex:
-   first=ex.submit(operation,b)
+   first=ex.submit(operation,body)
    try:first.result(timeout=.00001)
-   except concurrent.futures.TimeoutError:pass
+   except concurrent.futures.TimeoutError:timeouts.append(body['transaction_id'])
    else:raise AssertionError('Caller timeout was not observed')
-   futures=[first]+[ex.submit(operation,b) for _ in range(20)]
-   for f in futures:f.result()
- after=db_snapshot();expected=amounts(before)
- for b in commands:
-  if b['action']=='transfer':expected[b['from_account']]-=b['amount'];expected[b['to_account']]+=b['amount']
-  else:expected[b['account']]+=b['amount']*(1 if b['action']=='deposit' else -1)
- assert amounts(after)==expected
- for b in commands[:3]:
-  receipts=json.loads(after['a']['local_receipts']);assert sum(r['transaction_id']==b['transaction_id'] for r in receipts)==1
- assert status(commands[3]['transaction_id'])['status']=='COMMITTED'
- return {'before':before,'commands':commands,'after':after}
+   duplicates=[first]+[ex.submit(operation,body) for _ in range(20)]
+   results=[f.result() for f in duplicates]
+  if cross(body):assert all(r['status']=='COMMITTED' for r in results)
+  outcomes.append(results[0])
+  r=httpx.post(args.url+'/api/v1/operations',json={**body,'amount':body['amount']+1},timeout=25,trust_env=False)
+  assert r.status_code==409,'Same-owner payload collision accepted'
+  conflicts.append({'transaction_id':body['transaction_id'],'http':r.status_code,'body':r.json()})
+ after=db_snapshot();verify_financial(before,after,commands,outcomes)
+ return {'before':before,'commands':commands,'outcomes':outcomes,'caller_timeouts':timeouts,'conflicts':conflicts,'after':after}
 
 def main():
+ global args,OUT
+ args=parse_args();OUT=ROOT/(args.output or ('evidence/w2/runs/'+datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')+'-'+uuid4().hex[:8]+'/kubernetes'))
+ OUT.mkdir(parents=True,exist_ok=True)
+ if (OUT/'summary.json').exists():raise SystemExit('Refusing to overwrite evidence; choose a fresh --output directory')
  summary=[]
  ids=[args.only] if args.only else [f'E{i:02}' for i in range(1,8)]
  missing=[tool for tool in ['kubectl','minikube'] if not shutil.which(tool)]
@@ -248,18 +365,18 @@ def main():
   except Exception as e:missing=[str(e)]
  for name in ids:
   EVENTS.clear();started=time.monotonic()
-  record={'id':name,'status':'BLOCKED_ENV' if missing else 'NOT_RUN','command':f'python scripts/assignment3/experiments.py --only {name}','reason':'; '.join(missing)}
+  record={'started_at':datetime.now(timezone.utc).isoformat(),'scope':'real Kubernetes only','id':name,'status':('NOT_RUN' if missing and missing[0].startswith('Previous experiment') else 'BLOCKED_ENV') if missing else 'NOT_RUN','command':f'python scripts/assignment3/experiments.py --only {name}','reason':'; '.join(missing)}
   if not missing:
    try:
-    record['setup']=db_snapshot();record['observed']=globals()[name.lower()]();record['status']='PASS'
+    record['setup']=db_snapshot();record['observed']=globals()[name.lower()]();record['status']='PASS_LIVE'
    except Exception as e:record.update(status='FAIL',reason=str(e),traceback=traceback.format_exc())
    finally:record['kubernetes_commands']=EVENTS.copy()
   record['seconds']=time.monotonic()-started
   (OUT/(name+'.json')).write_text(json.dumps(record,indent=2))
   summary.append({k:record[k] for k in ['id','status','reason','seconds']});print(name,record['status'],record['reason'],flush=True)
   if record['status']=='FAIL':
-   missing=['Earlier experiment failed; inspect state and recover before continuing']
+   missing=['Previous experiment failed; dependent scenarios NOT_RUN until state reviewed']
  (OUT/'summary.json').write_text(json.dumps(summary,indent=2))
  (OUT/'summary.md').write_text('| Experiment | Status | Reason |\n|---|---|---|\n'+'\n'.join(f"| {r['id']} | {r['status']} | {r['reason']} |" for r in summary)+'\n')
- return 0 if all(r['status']=='PASS' for r in summary) else 2
+ return 0 if all(r['status']=='PASS_LIVE' for r in summary) else 2
 if __name__=='__main__':sys.exit(main())

@@ -10,3 +10,12 @@ docs
 tests
 scripts
 client
+
+# W2: diagnostic exports and local tools are never application build context.
+.tools
+.w2-venv
+evidence
+k8s
+labs
+*.bundle
+*.patch

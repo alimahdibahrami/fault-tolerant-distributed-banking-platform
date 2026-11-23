@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Deterministic manifests; no live credentials. Run from repository root."""
 import json
+import os
 from pathlib import Path
 import yaml
 N='banking-a3'
@@ -26,7 +27,7 @@ def env(name,value):return {'name':name,'value':value}
 def secret(name,key):return {'name':name,'valueFrom':{'secretKeyRef':{'name':key,'key':'password'}}}
 def pod(name,module,extraenv=None,state=False):
  labels={'app':name,'assignment':'a3'}
- container={'name':'app','image':'banking-a3:w1','imagePullPolicy':'IfNotPresent',
+ container={'name':'app','image':os.getenv('BANK_IMAGE_REF','banking-a3:w2'),'imagePullPolicy':'IfNotPresent',
  'command':['python','-m','uvicorn',f'bank_platform.{module}.app:app','--host','0.0.0.0','--port','8000','--timeout-graceful-shutdown','35'],
  'ports':[{'containerPort':8000,'name':'http'}],
  'env':[env('BANK_SERVICE_DISCOVERY','1'),env('SHARD_MAP_FILE','/app/config/shard_map.json')]+(extraenv or []),

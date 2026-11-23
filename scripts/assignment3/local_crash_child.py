@@ -16,6 +16,7 @@ def handler(req):
  b=json.loads(req.content)
  try:state=parts[s].prepare(**b) if req.url.path.endswith('prepare') else parts[s].finalize(b['transaction_id'],b['decision'])
  except BankingError as e:return httpx.Response(e.http_status,json={'error':e.code})
+ except Exception:return httpx.Response(503,json={'error':'STORAGE_UNAVAILABLE'})
  return httpx.Response(200,json={'status':state})
 async def main():
  async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as c:

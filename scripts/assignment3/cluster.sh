@@ -2,6 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 PROFILE=banking-a3
+IMAGE_REF="${BANK_IMAGE_REF:-banking-a3:w2}"
 export KUBECONFIG="${KUBECONFIG:-$HOME/.kube/config}"
 k() { kubectl --context "$PROFILE" "$@"; }
 case "${1:-status}" in
@@ -13,15 +14,24 @@ case "${1:-status}" in
   k -n cnpg-system rollout status deployment/cnpg-controller-manager --timeout=240s
   ;;
  build)
-  docker build -t banking-a3:w1 .
-  minikube -p "$PROFILE" image load banking-a3:w1
+  docker build -t "$IMAGE_REF" .
+  docker image inspect --format '{{.Id}}' "$IMAGE_REF"
+  minikube -p "$PROFILE" image load "$IMAGE_REF"
   ;;
  secrets)
   if k -n banking-a3 get secret db-a-app >/dev/null 2>&1 || k -n banking-a3 get secret db-b-app >/dev/null 2>&1; then
    echo 'Credentials already exist; refusing implicit rotation. Repair missing Secret explicitly.' >&2; exit 2
   fi
   # Secrets only exist on API server and stdin. Never write passwords to disk/log.
-  k create namespace banking-a3 --dry-run=client -o yaml | k apply -f -
+  if k get namespace banking-a3 >/dev/null 2>&1; then
+   LABEL=$(k get namespace banking-a3 -o jsonpath='{.metadata.labels.isolated-lab}')
+   if [[ "$LABEL" != true ]]; then echo 'Existing namespace is not marked isolated-lab=true' >&2; exit 2; fi
+  else
+   python3 - <<'PY_NS' | kubectl --context banking-a3 create -f -
+import json
+print(json.dumps({'apiVersion':'v1','kind':'Namespace','metadata':{'name':'banking-a3','labels':{'assignment':'a3','isolated-lab':'true'}}}))
+PY_NS
+  fi
   python3 - <<'PY' | kubectl --context banking-a3 apply -f -
 import base64,json,secrets
 items=[]
@@ -31,8 +41,13 @@ print(json.dumps({'apiVersion':'v1','kind':'List','items':items}))
 PY
   ;;
  deploy)
+  # Refuse to apply into an unmarked pre-existing namespace.
+  LABEL=$(k get namespace banking-a3 -o jsonpath='{.metadata.labels.isolated-lab}')
+  if [[ "$LABEL" != true ]]; then echo 'Namespace lacks isolated-lab=true; refusing deploy' >&2; exit 2; fi
   # Refuse to rotate existing credentials. Run secrets once, before first deploy.
   for s in a b; do k -n banking-a3 get secret "db-$s-app" >/dev/null; done
+  python3 scripts/assignment3/render.py
+  k apply --dry-run=server -f k8s/banking.yaml
   k apply -f k8s/banking.yaml
   for s in a b; do
    k -n banking-a3 wait --for=condition=Ready "cluster/db-$s" --timeout=600s
