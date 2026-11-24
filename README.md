@@ -1,23 +1,27 @@
-# Assignment 3 — W2 delivery
+# Assignment 3 — PRE-SERVER delivery
 
-**Status: `VERIFICATION_BLOCKED`.** Based directly on W1 commit `1db657c`; no bonuses and no remote publication.
+**Offline status: `PRE_SERVER_READY`. Core status: `LIVE_VERIFICATION_PENDING`.**
 
-Fresh W2 results: **288 automated tests**, **38 A1 reference tests**, and **8 real PostgreSQL groups** passed locally. One PostgreSQL group explicitly characterizes the remaining lack of global UUID uniqueness. Local results do **not** verify Kubernetes.
+This continues the exact W2 delivery (`0238aca`, application commit `d441af6`). W1/W2 evidence and reports are retained. No Docker/Minikube daemon attempts were repeated, no bonuses implemented, and no remote publication performed.
 
-Docker 27.5.1, kubectl 1.33.1 and Minikube 1.36.0 were installed and attempted. Containerd/Docker failed because Unix socket creation is denied; Minikube, image build, E01–E07 and security enforcement remain blocked. See `evidence/w2/` for raw attempts and fresh results; W1 evidence is retained separately.
+Fresh evidence: **316 automated tests**, **9 real PostgreSQL groups**, CNPG/schema/label checks, official public image-index/vendor verification, and a pinned closure of 18 tested Python runtime packages. These are `PASS_LOCAL`/`PASS_STATIC`, never Kubernetes acceptance.
 
-Start with [W2_FINAL_HANDOFF_FA.md](W2_FINAL_HANDOFF_FA.md), [runbook](docs/assignment3/RUNBOOK_FA.md), [technical report](docs/assignment3/TECHNICAL_REPORT_FA.pdf), [gate matrix](docs/assignment3/ACCEPTANCE_MATRIX.md), and [findings](docs/assignment3/W2_FINDINGS_FA.md).
-
-On an isolated Ubuntu/WSL2 host with Docker already enabled:
+Start with [PRE_SERVER_FINAL_HANDOFF_FA.md](PRE_SERVER_FINAL_HANDOFF_FA.md). On the future Ubuntu server, from this source root, the first command is read-only:
 
 ```bash
-bash scripts/assignment3/run_w2.sh
+bash scripts/assignment3/host_preflight.sh
 ```
 
-This installs isolated Python dependencies, checks actual daemon contact, builds/loads the image, deploys the dedicated `banking-a3` profile, owns its port-forward, runs acceptance and security, and exports one diagnostic ZIP. The successful live path has **not** run here. The blocked path and evidence export were executed. `--keep-running` retains the cluster for demo; ordinary completion stops the profile without deleting data.
+After prerequisites and scope are verified:
 
-Key W2 changes: startup recovery no longer blocks coordinator liveness; financial requests stay fenced during the initial sweep; startup errors release the journal lock; request-duration/readiness metrics; stronger receipt/2PC oracles; both-shard failover with prepared transactions and role samples; sustained financial load through HPA/rollout; guaranteed rollout cleanup; a security probe that cannot join the Gateway Service; immutable evidence paths; and publication guarded by live test results and exact image ID.
+```bash
+bash scripts/assignment3/run_w2.sh --keep-running
+```
 
-Use a fresh UUIDv4 per logical financial operation, and reuse it only for retries of the exact same request in the same domain. A central UUID registry across shards and Local/Coordinator is **not** implemented. Never reset balances, delete PVCs/journal, force-promote an uncertain primary, or treat PENDING/UNKNOWN as success.
+The successful live path has not run here. Full [first-server instructions](docs/assignment3/SERVER_FIRST_RUN_FA.md), [operations](docs/assignment3/pre_server/OPERATIONS_FA.md), [troubleshooting](docs/assignment3/pre_server/TROUBLESHOOTING_FA.md), [failure oracles](docs/assignment3/pre_server/FAILURE_ORACLES_FA.md), [release guide](docs/assignment3/pre_server/RELEASE_GUIDE_FA.md), [report](docs/assignment3/pre_server/TECHNICAL_REPORT_FA.pdf) and [matrix](docs/assignment3/pre_server/ACCEPTANCE_MATRIX.md) explain expected results and stop conditions.
 
-The retained W1 handoff and historical A2 documents describe previous stages. Current results are the W2 report, matrix and evidence.
+Changes include transaction-bound financial replies, stronger cluster/namespace guards, lifecycle cleanup under failures, unique run directories and image tags, source/image proof, required live metric scrapes, credential-safe evidence allowlists, runtime constraints and read-only host checks.
+
+Use a fresh UUIDv4 per logical operation and retry only the identical payload in the same domain. No global UUID registry is claimed. Never reset balances, edit transaction decisions, delete important PVCs/journals, force-promote uncertain databases, or publish without an authorized destination and complete real evidence.
+
+`docs/assignment3/pre_server/BONUS_READINESS_FA.md` documents future B1/B2 dependencies only. Historical W1/W2 handoffs describe earlier stages; the current acceptance result is this PRE-SERVER handoff.
