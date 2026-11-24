@@ -8,8 +8,8 @@ RUN groupadd --system --gid 10001 bankapp \
  && useradd --system --uid 10001 --gid bankapp --home-dir /nonexistent --shell /usr/sbin/nologin bankapp \
  && mkdir -p /app/state \
  && chown -R bankapp:bankapp /app
-COPY requirements.txt /app/requirements.txt
-RUN python -m pip install --no-cache-dir -r /app/requirements.txt
+COPY requirements.txt constraints-runtime.txt /app/
+RUN python -m pip install --no-cache-dir -r /app/requirements.txt -c /app/constraints-runtime.txt
 COPY --chown=bankapp:bankapp bank_platform /app/bank_platform
 COPY --chown=bankapp:bankapp config /app/config
 USER bankapp

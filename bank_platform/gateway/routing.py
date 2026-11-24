@@ -159,6 +159,8 @@ class ReplicaRouter:
             data.get("shard") != shard.name or (os.getenv("BANK_SERVICE_DISCOVERY") != "1" and data.get("replica") != replica.name)
         )):
             return 504, {"error": "UNKNOWN_OUTCOME", "message": "Backend identity mismatch"}
+        if response.status_code==200 and 'transaction_id' in payload and data.get('transaction_id')!=payload['transaction_id']:
+            return 504, {"error":"UNKNOWN_OUTCOME","message":"Reply transaction ID mismatch; retry the same request ID"}
         LOGGER.info("gateway.write shard=%s replica=%s action=%s", shard.name, replica.name, payload.get("action"))
         return response.status_code, data
 

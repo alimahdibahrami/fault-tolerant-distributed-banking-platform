@@ -1,0 +1,19 @@
+name: Offline core regression
+on: [push, pull_request, workflow_dispatch]
+jobs:
+  offline:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements-assignment3.txt -c constraints-runtime.txt
+      - run: python -m pytest tests -q
+      - run: python scripts/assignment3/validate_manifests.py
+      - run: bash -n scripts/assignment3/*.sh
+# No cluster access, credentials, publish or PASS_LIVE is granted by this workflow.

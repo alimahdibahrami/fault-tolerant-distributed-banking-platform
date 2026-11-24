@@ -41,12 +41,13 @@ class CohesionUpstream:
                     'transactions_ready': self.coordinator_healthy,
                     'routing_epoch': self.coordinator_epoch})
             if req.url.path.startswith('/internal/transactions/'):
-                return httpx.Response(404, json={'status': 'UNKNOWN'})
+                return httpx.Response(404, json={'status': 'UNKNOWN','decision':'UNKNOWN','transaction_id':req.url.path.rsplit('/',1)[-1]})
             if req.url.path == '/internal/transactions':
                 data = json.loads(req.content)
                 self.writes.append(('TPC', data))
                 return httpx.Response(200, json={'status': 'COMMITTED', 'decision': 'COMMIT',
-                                                 'transaction_id': data['transaction_id']})
+                                                 'transaction_id': data['transaction_id'],
+                                                 'acknowledged_shards':[MAP3.owner_for(data['from_account']).name,MAP3.owner_for(data['to_account']).name]})
         name = req.url.host.replace('bank_', '').upper()
         shard = name[0]
         if req.url.path == '/ready':

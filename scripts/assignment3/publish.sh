@@ -6,14 +6,10 @@ cd "$(dirname "$0")/../.."
 case "$IMAGE_REF" in *:latest|*:w1|*:w2|banking-a3:*) echo 'Choose a remote repository and immutable tag' >&2; exit 2;; esac
 case "$IMAGE_REF" in */*:*) ;; *) echo 'Expected owner/repository:immutable-tag' >&2; exit 2;; esac
 verified_image=$(python3 - "$VERIFIED_EVIDENCE_DIR" <<'PY'
-import json,sys
-from pathlib import Path
-p=Path(sys.argv[1]);r=json.loads((p/'run-summary.json').read_text())
-assert r['status']=='PASS_LIVE' and r.get('publish_source_image_id'),'No verified locally built image ID'
-e=json.loads((p/'kubernetes/summary.json').read_text())
-assert {x['id'] for x in e}=={f'E{i:02}' for i in range(1,8)} and all(x['status']=='PASS_LIVE' for x in e)
-assert json.loads((p/'security.json').read_text())['status']=='PASS_LIVE'
-print(r['publish_source_image_id'])
+import sys
+sys.path.insert(0,'scripts/assignment3')
+from release_proof import publication_image
+print(publication_image(sys.argv[1]))
 PY
 )
 # Publish the exact tested local image. No rebuild, credential echo or implicit login.

@@ -12,6 +12,6 @@ resources=list(yaml.safe_load_all((root/'k8s/banking.yaml').read_text()))
 results=[]
 for d in resources:
  if d['kind']=='Cluster':
-  jsonschema.validate(d,schema);results.append({'kind':d['kind'],'name':d['metadata']['name'],'schema':'CNPG 1.27.4 CRD','status':'PASS'})
+  jsonschema.validate(d,schema);results.append({'kind':d['kind'],'name':d['metadata']['name'],'schema':'CNPG 1.27.4 CRD','status':'PASS_STATIC'})
 assert len({(d['kind'],d['metadata']['name']) for d in resources})==len(resources)
 print(json.dumps({'scope':'offline structural validation only','resource_count':len(resources),'results':results},indent=2))

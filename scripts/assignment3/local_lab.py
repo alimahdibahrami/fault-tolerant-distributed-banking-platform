@@ -76,6 +76,31 @@ try:
   assert store.read_account('A1001')==before
   return {'before':before,'after_deposit_and_reseed':preserved,'snapshot':snapshot(stores)}
  check('schema_seed_idempotence',seed_check)
+ def replay_wait():
+  store=stores['A'];standby=pairs['A'][3];tx=str(uuid4());part=Pg2pcParticipant(store)
+  part.prepare(transaction_id=tx,account='A0001',role='debit',amount=1)
+  sql(standby,'SELECT pg_wal_replay_pause()')
+  observed={}
+  with concurrent.futures.ThreadPoolExecutor(2) as ex:
+   try:
+    original=ex.submit(part.finalize,tx,'COMMIT');time.sleep(.3)
+    duplicate=ex.submit(part.finalize,tx,'COMMIT');time.sleep(.3)
+    observed['original_blocked']=not original.done()
+    assert not original.done(),'Original acknowledged before remote_apply'
+    if duplicate.done():
+     try:
+      duplicate.result();raise AssertionError('Duplicate reported success before remote_apply')
+     except AssertionError:raise
+     except Exception as e:observed['duplicate_uncertain']=type(e).__name__
+    else:observed['duplicate_blocked']=True
+   finally:sql(standby,'SELECT pg_wal_replay_resume()')
+   assert original.result(timeout=20)=='COMMITTED'
+   try:duplicate.result(timeout=20)
+   except Exception:pass
+  assert part.finalize(tx,'COMMIT')=='COMMITTED'
+  return {'transaction_id':tx,**observed,'retry_after_replay':'COMMITTED','snapshot':snapshot(stores)}
+ check('no_early_commit_ack_while_standby_replay_paused',replay_wait)
+
  def repeat():
   s=stores['A'];before=s.read_account('A0001');body={'action':'deposit','account':'A0001','amount':7,'transaction_id':str(uuid4())}
   with concurrent.futures.ThreadPoolExecutor(12) as ex:values=list(ex.map(lambda _:s.idempotent_operation(body),range(40)))

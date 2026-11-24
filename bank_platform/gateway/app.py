@@ -157,7 +157,11 @@ def create_app(
                 os.getenv('COORDINATOR_URL', 'http://coordinator:8000').rstrip('/') + '/internal/transactions/' + txid,
                 timeout=4.0)
             result = response.json()
-            if response.status_code in (200, 404) and isinstance(result, dict):
+            if (response.status_code in (200, 404) and isinstance(result, dict)
+                    and result.get('transaction_id')==txid
+                    and result.get('status') in ('COMMITTED','ABORTED','PENDING','UNKNOWN')
+                    and (result.get('status')!='COMMITTED' or result.get('decision')=='COMMIT')
+                    and (result.get('status')!='ABORTED' or result.get('decision')=='ABORT')):
                 return JSONResponse(status_code=response.status_code, content=result)
         except (httpx.HTTPError, ValueError):
             pass
@@ -200,12 +204,18 @@ def create_app(
                         })
                     if not isinstance(data, dict):
                         return error(504, 'UNKNOWN_OUTCOME', 'Malformed coordinator reply')
-                    if response.status_code == 200 and data.get('status') == 'COMMITTED':
+                    if (response.status_code == 200 and data.get('status') == 'COMMITTED'
+                            and data.get('transaction_id')==txid and data.get('decision')=='COMMIT'
+                            and isinstance(data.get('acknowledged_shards'),list)
+                            and all(isinstance(x,str) for x in data['acknowledged_shards'])
+                            and sorted(data['acknowledged_shards'])==sorted([first.name,second.name])):
                         return {'action': 'transfer', 'from_account': transfer.source,
                                 'to_account': transfer.destination, 'amount': transfer.amount, **data}
-                    if response.status_code == 202 and data.get('status') == 'PENDING':
+                    if response.status_code == 202 and data.get('status') == 'PENDING' and data.get('transaction_id')==txid:
                         return JSONResponse(status_code=202, content=data)
                     if response.status_code == 409:
+                        if data.get('status')=='ABORTED' and (data.get('transaction_id')!=txid or data.get('decision')!='ABORT'):
+                            return JSONResponse(status_code=503,content={'status':'UNKNOWN_OUTCOME','transaction_id':txid,'error':{'code':'REPLY_MISMATCH','message':'Unbound abort response; query the same transaction ID'}})
                         return JSONResponse(status_code=409, content={
                             'status': data.get('status', 'error'), 'transaction_id': txid,
                             'decision': data.get('decision', 'UNKNOWN'),

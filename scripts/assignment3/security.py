@@ -4,6 +4,9 @@ import argparse,json,shutil,subprocess,sys
 from datetime import datetime,timezone
 from pathlib import Path
 from uuid import uuid4
+import importlib.util
+_guard_spec=importlib.util.spec_from_file_location('a3_guard',Path(__file__).with_name('guard_scope.py'))
+_guard=importlib.util.module_from_spec(_guard_spec);_guard_spec.loader.exec_module(_guard)
 K=['kubectl','--context','banking-a3','-n','banking-a3']
 CODE="""import socket,urllib.request,json
 socket.gethostbyname('shard-a')
@@ -32,8 +35,10 @@ def main():
   if not shutil.which('kubectl'):
    result.update(status='BLOCKED_ENV',reason='kubectl unavailable');return 2
   # A missing context/API is an environment blocker, before any test mutation.
-  try:lab=json.loads(run('get','namespace','banking-a3','-o','json'))
-  except (RuntimeError,ValueError) as e:
+  try:
+   _guard.assert_scope()
+   lab=json.loads(run('get','namespace','banking-a3','-o','json'))
+  except (RuntimeError,ValueError,OSError,subprocess.SubprocessError) as e:
    result.update(status='BLOCKED_ENV',reason=str(e));return 2
   assert lab['metadata']['labels'].get('isolated-lab')=='true'
   # Existing gateway is the positive source, avoiding a probe with app=gateway

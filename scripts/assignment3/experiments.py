@@ -10,6 +10,9 @@ from pathlib import Path
 from uuid import uuid4
 import httpx
 ROOT=Path(__file__).resolve().parents[2]
+import importlib.util
+_guard_spec=importlib.util.spec_from_file_location('a3_guard',Path(__file__).with_name('guard_scope.py'))
+_guard=importlib.util.module_from_spec(_guard_spec);_guard_spec.loader.exec_module(_guard)
 K=['kubectl','--context','banking-a3','-n','banking-a3']
 def parse_args():
  p=argparse.ArgumentParser()
@@ -359,6 +362,7 @@ def main():
  missing=[tool for tool in ['kubectl','minikube'] if not shutil.which(tool)]
  if not missing:
   try:
+   _guard.assert_scope()
    lab=json.loads(k('get','namespace','banking-a3','-o','json'))
    assert lab['metadata']['labels'].get('isolated-lab')=='true','Missing isolated-lab label'
    r=httpx.get(args.url+'/ready',timeout=10,trust_env=False);r.raise_for_status()
