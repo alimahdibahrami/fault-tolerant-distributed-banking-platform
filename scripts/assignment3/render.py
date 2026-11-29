@@ -17,7 +17,7 @@ add('ConfigMap','bank-schema',data={s+'.sql':Path('database/shard_'+s+'.sql').re
 for s in ['a','b']:
  add('Cluster','db-'+s,{'instances':2,'imageName':'ghcr.io/cloudnative-pg/postgresql:17.6',
   'enableSuperuserAccess':False,'primaryUpdateStrategy':'supervised',
-  'managed':{'roles':[{'name':'bank','inRoles':['pg_read_all_stats']}]},
+  'managed':{'roles':[{'name':'bank','login':True,'inRoles':['pg_read_all_stats']}]},
   'affinity':{'enablePodAntiAffinity':False},
   'storage':{'size':'2Gi'},'resources':{'requests':{'cpu':'100m','memory':'256Mi'},'limits':{'cpu':'1000m','memory':'512Mi'}},
   'postgresql':{'parameters':{'max_prepared_transactions':'100','synchronous_commit':'remote_apply','wal_level':'replica','max_connections':'100'},'synchronous':{'method':'any','number':1,'dataDurability':'required'}},
@@ -27,7 +27,7 @@ def env(name,value):return {'name':name,'value':value}
 def secret(name,key):return {'name':name,'valueFrom':{'secretKeyRef':{'name':key,'key':'password'}}}
 def pod(name,module,extraenv=None,state=False):
  labels={'app':name,'assignment':'a3'}
- container={'name':'app','image':os.getenv('BANK_IMAGE_REF','banking-a3:w2'),'imagePullPolicy':'IfNotPresent',
+ container={'name':'app','image':os.getenv('BANK_IMAGE_REF','banking-a3:w2-e02gate'),'imagePullPolicy':'IfNotPresent',
  'command':['python','-m','uvicorn',f'bank_platform.{module}.app:app','--host','0.0.0.0','--port','8000','--timeout-graceful-shutdown','35'],
  'ports':[{'containerPort':8000,'name':'http'}],
  'env':[env('BANK_SERVICE_DISCOVERY','1'),env('SHARD_MAP_FILE','/app/config/shard_map.json')]+(extraenv or []),

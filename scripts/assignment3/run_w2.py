@@ -21,7 +21,9 @@ def main():
  env=dict(os.environ)
  env.setdefault('BANK_IMAGE_REF','banking-a3:pre-'+fingerprint[:12]+'-'+uuid4().hex[:8])
  def run(name,cmd):
-  with (out/(name+'.log')).open('w') as f:code=subprocess.run(cmd,cwd=ROOT,env=env,stdout=f,stderr=subprocess.STDOUT).returncode
+  step_env=env.copy()
+  if name=='regression':step_env.pop('A3_DIRECT_GATEWAY_URL',None)
+  with (out/(name+'.log')).open('w') as f:code=subprocess.run(cmd,cwd=ROOT,env=step_env,stdout=f,stderr=subprocess.STDOUT).returncode
   steps.append({'step':name,'command':cmd,'returncode':code})
   if code:raise RuntimeError(name+' exited '+str(code))
  def image_proof():
@@ -45,15 +47,22 @@ def main():
    image_id=subprocess.check_output(['docker','image','inspect','--format','{{.Id}}',env['BANK_IMAGE_REF']],text=True).strip()
   scope=assert_scope();(out/'scope.json').write_text(json.dumps(scope,indent=2))
   if image_id:image_proof()
-  with socket.socket() as s:s.bind(('127.0.0.1',0));port=s.getsockname()[1]
-  forward_log=(out/'port-forward.log').open('w')
-  forward=subprocess.Popen(['kubectl','--context','banking-a3','-n','banking-a3','port-forward','--address','127.0.0.1','svc/gateway-external',f'{port}:8000'],stdout=forward_log,stderr=subprocess.STDOUT)
-  url=f'http://127.0.0.1:{port}';deadline=time.monotonic()+90
+  direct_url=env.get('A3_DIRECT_GATEWAY_URL')
+  if direct_url:
+   url=direct_url.rstrip('/')
+   print('GATEWAY_TRANSPORT=DIRECT_NODEPORT',flush=True)
+  else:
+   with socket.socket() as s:s.bind(('127.0.0.1',0));port=s.getsockname()[1]
+   forward_log=(out/'port-forward.log').open('w')
+   forward=subprocess.Popen(['kubectl','--context','banking-a3','-n','banking-a3','port-forward','--address','127.0.0.1','svc/gateway-external',f'{port}:8000'],stdout=forward_log,stderr=subprocess.STDOUT)
+   url=f'http://127.0.0.1:{port}'
+  deadline=time.monotonic()+90
   while True:
-   if forward.poll() is not None:raise RuntimeError('Port-forward exited')
+   if forward is not None and forward.poll() is not None:raise RuntimeError('Port-forward exited')
    try:
-    if httpx.get(url+'/ready',timeout=3,trust_env=False).status_code==200:break
-   except httpx.HTTPError:pass
+    response=httpx.get(url+'/ready',timeout=3,trust_env=False)
+    if response.status_code==200 and (not direct_url or response.json().get('banking_ready') is True):break
+   except (httpx.HTTPError,ValueError):pass
    if time.monotonic()>deadline:raise RuntimeError('Gateway readiness timeout')
    time.sleep(1)
   run('experiments',[sys.executable,'scripts/assignment3/experiments.py','--url',url,'--output',str(out/'kubernetes')])

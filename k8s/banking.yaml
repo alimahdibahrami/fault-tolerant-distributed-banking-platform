@@ -125,6 +125,7 @@ spec:
   managed:
     roles:
     - name: bank
+      login: true
       inRoles:
       - pg_read_all_stats
   affinity:
@@ -170,6 +171,7 @@ spec:
   managed:
     roles:
     - name: bank
+      login: true
       inRoles:
       - pg_read_all_stats
   affinity:
@@ -235,7 +237,7 @@ spec:
           type: RuntimeDefault
       containers:
       - name: app
-        image: banking-a3:w2
+        image: banking-a3:w2-e02gate
         imagePullPolicy: IfNotPresent
         command:
         - python
@@ -463,7 +465,7 @@ spec:
           type: RuntimeDefault
       containers:
       - name: app
-        image: banking-a3:w2
+        image: banking-a3:w2-e02gate
         imagePullPolicy: IfNotPresent
         command:
         - python
@@ -700,7 +702,7 @@ spec:
           type: RuntimeDefault
       containers:
       - name: app
-        image: banking-a3:w2
+        image: banking-a3:w2-e02gate
         imagePullPolicy: IfNotPresent
         command:
         - python
@@ -830,7 +832,7 @@ spec:
           type: RuntimeDefault
       containers:
       - name: app
-        image: banking-a3:w2
+        image: banking-a3:w2-e02gate
         imagePullPolicy: IfNotPresent
         command:
         - python

@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 PROFILE=banking-a3
-IMAGE_REF="${BANK_IMAGE_REF:-banking-a3:w2}"
+IMAGE_REF="${BANK_IMAGE_REF:-banking-a3:w2-e02gate}"
 export KUBECONFIG="${KUBECONFIG:-$HOME/.kube/config}"
 k() { kubectl --context "$PROFILE" "$@"; }
 case "${1:-status}" in
