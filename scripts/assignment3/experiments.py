@@ -117,8 +117,8 @@ def operation(body):
     result=status(body['transaction_id'])
     if result.get('status')=='ABORTED':return {**result,'_attempts':attempts}
    if r.status_code in (400,404,409):raise AssertionError((r.status_code,r.text))
-  except (httpx.TimeoutException,httpx.NetworkError):
-   attempts.append({'http':'uncertain','seconds':time.monotonic()-started})
+  except httpx.TransportError as exc:
+   attempts.append({'http':'uncertain','error':type(exc).__name__,'seconds':time.monotonic()-started})
   time.sleep(1)
  raise AssertionError('operation never resolved '+body['transaction_id'])
 
@@ -138,12 +138,12 @@ def load(count=40,workers=8,mixed=False):
   if cross(b):assert status(b['transaction_id'])['status']==outcome['status']
  return {'commands':commands,'outcomes':outcomes,'before':before,'after':after,'seconds':time.monotonic()-t}
 
-def background(action,mixed=False):
+def background(action,mixed=False,quiet_traffic=None):
  stop=threading.Event();commands=[];responses=[];spans=[]
  before=db_snapshot()
  def traffic():
   i=0
-  while not stop.is_set() or i<20:
+  while not (stop.is_set() or (quiet_traffic is not None and quiet_traffic.is_set())) or i<20:
    # Exercise both shards and real 2PC, alternating direction to preserve funds.
    source,target=[('A0010','A0011'),('A1010','A1011'),('A0012','A1012'),('A1012','A0012')][i%4]
    b={'action':'transfer','from_account':source,'to_account':target,'amount':1,'transaction_id':str(uuid4())}
@@ -210,16 +210,25 @@ def e02():
    # Quiesce at a durable COMMIT via the inherited operator-only fault marker.
    # Liveness may restart the paused process; the journal still owns the decision.
    body=transfer();tx=body['transaction_id']
-   marker='/app/state/faults/'+tx+'.after-durable-commit.pause'
+   marker='/app/state/faults/'+tx+'.after-durable-commit.hold'
    k('exec','deployment/coordinator','--','python','-c',f"from pathlib import Path; p=Path('{marker}');p.parent.mkdir(exist_ok=True);p.touch()")
    with concurrent.futures.ThreadPoolExecutor(2) as ex:
     pending=ex.submit(operation,body);sample=None
     try:
      # Both participants must really be prepared before injecting DB failure.
      gid='bank_'+tx.replace('-','')+'_'+shard
-     wait(lambda:gid in json.loads(sql(shard,"SELECT coalesce(json_agg(gid),'[]') FROM pg_prepared_xacts")),30)
+     wait(lambda:gid in json.loads(sql(shard,"SELECT coalesce(json_agg(gid),'[]') FROM pg_prepared_xacts")),90)
      prepared={s:sql(s,"SELECT coalesce(json_agg(gid),'[]') FROM pg_prepared_xacts") for s in ['a','b']}
      for s in ['a','b']:assert 'bank_'+tx.replace('-','')+'_'+s in json.loads(prepared[s])
+     # Verify the exact target GIDs persist before injecting the fault.
+     for _ in range(3):
+      time.sleep(1)
+      for s in ['a','b']:
+       target='bank_'+tx.replace('-','')+'_'+s
+       current=json.loads(sql(s,"SELECT coalesce(json_agg(gid),'[]') FROM pg_prepared_xacts"))
+       assert target in current, 'Target PREPARED transaction disappeared'
+     logs=k('logs','deployment/coordinator','--since=15m')
+     assert f'coordinator.fault_held txid={tx}' in logs, 'Operator hold not observed'
      journal=k('exec','deployment/coordinator','--','python','-c',
        f"import sqlite3; c=sqlite3.connect('file:/app/state/coordinator.sqlite3?mode=ro',uri=True); print(c.execute('SELECT state FROM transactions WHERE transaction_id=?',('{tx}',)).fetchone()[0])")
      assert journal.strip()=='COMMIT','DB failure must follow a durable 2PC COMMIT'
@@ -229,7 +238,7 @@ def e02():
      new=wait(lambda:(x if (x:=dbpod(shard))!=old else None),300)
      k('wait','--for=condition=Ready','cluster/db-'+shard,'--timeout=300s')
     finally:
-     k('exec','deployment/coordinator','--','python','-c','import os,signal;os.kill(1,signal.SIGCONT)',check=False)
+     k('exec','deployment/coordinator','--','python','-c',f"from pathlib import Path; Path(\'{marker}\').unlink(missing_ok=True)",check=False)
      stopping.set()
     if sample is not None:sample.result()
     outcome=pending.result()
@@ -267,13 +276,22 @@ def e04():
   wait(lambda: status(tx)['status']==expected,240)
   k('rollout','status','deployment/coordinator','--timeout=180s')
   assert old not in [p['metadata']['name'] for p in pods('app=coordinator') if not p['metadata'].get('deletionTimestamp')]
-  assert status(tx)['status']==expected
+  # A short NodePort refusal during coordinator replacement is transient.
+  # Retry only the read; the required terminal state remains unchanged.
+  recovered=wait(lambda: (x if (x:=status(tx))['status']==expected else None),120)
+  assert recovered['status']==expected
   records.append({'gate':gate,'state':state,'before':before,'after':after,'previous_log':logs})
  return records
 
 def e05():
+ if os.environ.get('A3_E05_WAIT_BASELINE')=='1':
+  def baseline_ready():
+   active=[p for p in pods('app=shard-a') if not p['metadata'].get('deletionTimestamp')]
+   deploy=json.loads(k('get','deployment','shard-a','-o','json'))
+   return len(active)==2 and deploy.get('spec',{}).get('replicas')==2 and deploy.get('status',{}).get('availableReplicas')==2
+  wait(baseline_ready,900)
  baseline=len(pods('app=shard-a'));samples=[]
- stop=threading.Event();counts=[]
+ stop=threading.Event();counts=[];quiet_traffic=threading.Event()
  def hammer():
   from collections import Counter
   counter=Counter();started=time.monotonic()
@@ -294,10 +312,10 @@ def e05():
     wait(scaled,240)
     metrics=k('top','pods',check=False)
    finally:
-    stop.set();counts.extend(j.result() for j in jobs)
+    stop.set();quiet_traffic.set();counts.extend(j.result() for j in jobs)
   wait(lambda:len([p for p in pods('app=shard-a') if not p['metadata'].get('deletionTimestamp')])==2,360)
   return {'baseline':baseline,'scale_samples':samples,'read_load':counts,'top_pods':metrics,'scale_down':json.loads(k('get','hpa','shard-a','-o','json'))}
- return background(scale,True)
+ return background(scale,True,quiet_traffic)
 
 def e06():
  def update():

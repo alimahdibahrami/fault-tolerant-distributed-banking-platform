@@ -231,6 +231,20 @@ class CoordinatorEngine:
             LOGGER.error('coordinator.fault_injected txid=%s gate=%s', txid, gate)
             os._exit(86)
 
+    async def _hold_operator_test_gate(self, txid: str, gate: str) -> None:
+        """Operator-only asynchronous test hold; no effect without marker."""
+        hold = Path(self.journal.path).parent / 'faults' / f'{txid}.{gate}.hold'
+        if not hold.is_file():
+            return
+        LOGGER.warning('coordinator.fault_held txid=%s gate=%s', txid, gate)
+        deadline = asyncio.get_running_loop().time() + 600
+        while hold.is_file():
+            if asyncio.get_running_loop().time() >= deadline:
+                LOGGER.error('coordinator.fault_hold_timeout txid=%s gate=%s', txid, gate)
+                raise TimeoutError('Operator test hold expired')
+            await asyncio.sleep(0.15)
+        LOGGER.info('coordinator.fault_released txid=%s gate=%s', txid, gate)
+
     async def recover_once(self, *, startup: bool = False) -> None:
         rows = (self.journal.recoverable_on_start() if startup
                 else self.journal.incomplete(stale_new=True))
@@ -333,6 +347,7 @@ class CoordinatorEngine:
                 LOGGER.info('coordinator.durable_decision txid=%s decision=%s reason=%s', txid, 'COMMIT' if yes else 'ABORT', reason)
                 if yes:
                     self._inject_crash(txid, 'after-durable-commit')
+                    await self._hold_operator_test_gate(txid, 'after-durable-commit')
             record = self.journal.get(txid)
             # Durable participant ABORT fences guarantee that an uncertain
             # in-flight PREPARE cannot succeed *after* ABORT acknowledgement.
