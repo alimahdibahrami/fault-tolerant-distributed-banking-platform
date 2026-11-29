@@ -1,0 +1,59 @@
+name: Assignment 3 - offline tests and image build
+
+on:
+  push:
+    branches:
+      - main
+      - 'release/**'
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  regression:
+    name: Regression and manifest validation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install pinned test dependencies
+        run: python -m pip install -r requirements-assignment3.txt -c constraints-runtime.txt
+      - name: Run regression suite
+        run: python -m pytest tests -q
+      - name: Validate Kubernetes manifests against bundled CloudNativePG schema
+        run: python scripts/assignment3/validate_manifests.py
+      - name: Verify CloudNativePG vendor checksum
+        run: sha256sum -c k8s/vendor/SHA256SUMS
+      - name: Validate shell script syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          for file in scripts/assignment3/*.sh; do
+            bash -n "$file"
+          done
+      - name: Compile Python source
+        run: python -m compileall -q bank_platform client scripts/assignment3
+
+  build:
+    name: Docker build only - no registry push
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build application image
+        run: docker build --pull --tag banking-a3-ci:${{ github.sha }} .
+
+# CI is offline/static plus an image build. It does not imply PASS_LIVE,
+# exact equivalence to the G7-tested image, or authorization to publish.
